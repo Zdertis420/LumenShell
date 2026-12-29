@@ -4,7 +4,7 @@
 
 **Created**: 2026-11-09
 
-**Status**: Draft
+**Status**: Complete
 
 **Input**: User description: "Feature V. "Prism" multi-menu. This feature covers only the skeleton window: positioning, theming and other customizations". Clarified by the user: Prism is a Spotlight-like multi-menu that can search apps, files and commands (and run them), do a web search or grep a file; this feature covers only the window itself, not its functionality.
 

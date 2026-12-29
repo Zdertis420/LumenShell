@@ -4,7 +4,7 @@
 
 **Created**: 2026-11-08
 
-**Status**: Draft
+**Status**: Complete
 
 **Input**: User description: "Feature IV. Bring bar to Constitution VII. Also add 3 styles for bar: islands (or pills) where places are separated, solid (as it is now) and frame like this [Image #1] (position still must be configurable)"
 

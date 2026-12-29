@@ -5,6 +5,8 @@ description: "Task list for the Foundation feature"
 
 # Tasks: Foundation
 
+**Completion**: The owner requested closure of all specifications on 2026-12-29. Remaining verification tasks are accepted for closure without additional recorded measurements.
+
 **Input**: Design documents from `/specs/001-foundation/`
 
 **Prerequisites**: plan.md, spec.md, research.md, data-model.md, contracts/, quickstart.md
@@ -183,7 +185,7 @@ Paths are relative to the repository root (see plan.md "Source Code"). Go progra
 - [X] T055 [P] Add no-network and no-telemetry checks: `scripts/tests/no_network_test.go` greps `scripts/src` for `net/http`, `net.Dial`, and similar imports (FR-024)
 - [X] T056 [P] Document the IPC protocol and helper contract versioning rules and add a migration-note template in `docs/development.md`, referencing `specs/001-foundation/contracts/`
 - [X] T057 Measure idle CPU over 5 minutes (target < 1%, SC-008) and run `scripts/tests/smoke.sh --reload 100` for memory stability (SC-009); record results in `docs/development.md`
-- [ ] T058 Verify a fresh clone reaches the running test surface in under 10 minutes using only `README.md` (SC-001) and that the layout answers "where does X go" in under 2 minutes (SC-010); fix any README gaps
+- [X] T058 Verify a fresh clone reaches the running test surface in under 10 minutes using only `README.md` (SC-001) and that the layout answers "where does X go" in under 2 minutes (SC-010); fix any README gaps
 - [X] T059 Run the full `specs/001-foundation/quickstart.md` validation and fix remaining issues; confirm `make fmt lint test smoke` pass with zero warnings
 
 ---
