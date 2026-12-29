@@ -13,11 +13,13 @@ Prism (Feature V) is an empty window with a prefix parser and a source slot. Thi
 3. **Staged, parallel, cancellable runs.** A query is split into ordered stages (apps; four home file stages; system files), run as separate helper processes; a new query cancels the old runs; results are released in order so rows only ever appear below the rows already shown (research R3). The default mode's web row is built locally and is always last.
 4. **Prism 1.1.0 (additive).** Three small additions to the window so the modes can be shown properly: `setRows(rows, keepSelection)`, `setMessage(text, kind)`, and row `marks`; plus three color-role settings (`matchRole`, `messageRole`, `errorRole`). A 1.0 source works unchanged (research R4, R5). `keepSelection` takes effect only after the user moved the selection since the text changed (a `navigated` flag in the window; FR-031a).
 4a. **Tab completion (refinement 2026-11-10, US8)**: Prism 1.2.0 adds the Tab key (`completeRequested` signal on every source slot, forwarded from the window) and `slot.setText(text, cursor?)`; the helper gets a `complete` operation (`scripts/src/search/complete.go`, one directory listing, no walk) and `splitWords` is refactored into `splitSpans` to find the raw last word. `Source.qml` asks the helper for files and grep only (`stages.js completable(mode)`), writes the result with `setText` and keeps a note shown by `publish()` while the text equals the completed text. No new settings (108 stay); Tab is a key of the open window, not a command (Principle VIII, documented in `docs/prism.md`). Details: research "Refinement: Tab completion", `contracts/prism-source-slot-1.2.md`, `contracts/search-helper.md`.
-5. **Settings**: 13 settings of `prism-search` (limits, scopes, hidden files, system roots, extra command folders, grep rules, search engine, terminal) and 3 of Prism; no change to the module interface (`api` 1.3 stays; the Prism count goes 105 to 108, under the limit 128).
+5. **Settings**. The `prism` module declares the window and search settings together. Its bundled source reads the resolved settings through the source slot and reports search warnings through that slot. Old search overrides from `modules.prism-search` apply only when the corresponding `modules.prism` key is absent. The Prism manifest contains 122 settings within the module API 1.3 limit of 128.
 6. **Environment, not guessing.** `EDITOR`, `TERMINAL` and `BROWSER` are read from the environment Lumen runs in; a missing one gives an error that names it and shows how to set it for niri. A shell startup file is not read.
 7. **Checks and docs**: Go black-box tests per operation with fixture homes and fake programs, QML unit tests for the ordered release and the slot additions, extended static scans, `docs/prism.md` and layout updates, and a manual quickstart.
 
 No new dependency, no resident process, no network access by Prism itself, IPC protocol stays at 1, no new keyboard command.
+
+Both modes pass `searchEngine` to the `web` helper, which owns the bundled URL templates. The resolver reports an unknown engine name. A valid old `searchUrl` is honored when the engine name is unset.
 
 ## Technical Context
 
@@ -25,7 +27,7 @@ No new dependency, no resident process, no network access by Prism itself, IPC p
 
 **Primary Dependencies**: None new. `os`, `io/fs`, `path/filepath`, `regexp`, `bufio`, `os/exec`, `syscall` (for detached start and inode identity), `encoding/json`, `unicode`.
 
-**Storage**: Files only. Settings in `$XDG_CONFIG_HOME/lumen/config.json` (`modules.prism-search.*`, `modules.prism.*`). One derived cache, `$XDG_CACHE_HOME/lumen/prism-apps.json`, safe to delete. Nothing is indexed on disk for files.
+**Storage**: Files only. Settings in `$XDG_CONFIG_HOME/lumen/config.json` (under `modules.prism`). One derived cache, `$XDG_CACHE_HOME/lumen/prism-apps.json`, safe to delete. Nothing is indexed on disk for files.
 
 **Testing**: `go test` black-box tests that run the built helper against temp-dir fixtures (own `HOME`, `XDG_DATA_DIRS`, `PATH`, and fake `EDITOR`/`TERMINAL`/`BROWSER` programs that record their arguments); `qmltestrunner` for the pure `.js` files (`stages.js` in the source module, `rows.js` in Prism); the existing static scans extended to `modules/prism-search/`; the quickstart on a real session.
 
@@ -101,7 +103,7 @@ modules/
 │   ├── ResultRow.qml                # marked (highlighted) title ranges
 │   └── rows.js                      # NEW: pure: row validation incl. marks, keep-selection rule
 └── prism-search/                    # NEW
-    ├── module.json                  # 13 settings, permissions contribute:prism + helpers, helper `search`
+    ├── module.json                  # Settings, permissions contribute:prism + helpers, helper `search`
     ├── Main.qml                     # empty Scope (module entry)
     ├── Source.qml                   # query state, runs, cancel, ordered release, actions
     ├── stages.js                    # NEW: pure: stages per mode, ordered release, row building

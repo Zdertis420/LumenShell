@@ -39,6 +39,10 @@ Input:
 
 Output: `{rows:[{key (path), title (name), subtitle (shortened folder), icon (kind)}], total, cut}`. `total` is the number of matches found within the limits; with `cut: true` the number is a lower bound. For `system`, rows are always returned (the source decides to show them only when expanded). The stage `dir` walks only `dir`; the other stages ignore `dir`. Empty `name`: `{rows:[], total:0}` and `hint` "type a file name".
 
+## `checkDirectories`
+
+Input lists are `systemRoots` and `extraDirs` (the `commandDirs` setting). The result carries `warnings` with the setting name (`place`), entry index, path (`entry`), and problem. Each missing or non-directory path is reported once per setting. The module runs this separately from search and bounds it with the module helper timeout.
+
 ## `commands`
 
 Input: `{op:"commands", query, limit, extraDirs:[…]}`. Output: `{rows:[{key (path), title (name), subtitle (path)}], total, cut}`.
@@ -65,7 +69,7 @@ Input: `{op:"open", path, line?, terminal?, terminalExecFlag?}`. Starts `<termin
 
 ## `web`
 
-Input: `{op:"web", query, searchUrl}`. Builds the URL (research R13) and starts `BROWSER` detached. Errors: `no_browser` (message as `no_editor`, with `BROWSER`), `bad_engine` (the template is invalid; cannot normally happen because the setting is validated), `too_long`, `start_failed`.
+Input: `{op:"web", query, searchEngine, searchUrl}`. The helper uses the named bundled engine, or the supplied legacy template when present. Builds the URL (research R13) and starts `BROWSER` detached. Errors: `no_browser` (message as `no_editor`, with `BROWSER`), `bad_engine` (the template is invalid; cannot normally happen because the setting is validated), `too_long`, `start_failed`.
 
 ## `complete` (refinement 2026-11-10)
 
@@ -73,7 +77,7 @@ Request: `{op: "complete", mode: "files"|"grep", query, budgetMs?}`. Completes t
 
 - Files: only when the last word is path-like (`~`, `/…`, `~/…`, `./…`); candidates are directories. Grep: only when there is more than one word (the first is the pattern); candidates are files and directories. A query ending in a space, or any other case, answers `changed: false` with no message.
 - The directory is the word up to its last `/` (`~` and `./` as in `scope`; other relative words from the home); only that directory is listed (at most 5,000 entries). Prefix matching is exact in case, else ignoring case; hidden names only when the typed rest starts with `.`.
-- Answer `data`: `{query, cursor, changed, message?}`. One candidate: the full name (directory with `/`). Several: the longest common start, and `message` `{text: "N matches: a, b, c…", kind: "info"}` (at most 8 names). None: unchanged, `message` "no match". A missing or unreadable directory: unchanged, `message` kind `error` ("directory not found: …" or "cannot read: …"). A name with a space or single quote is written in double quotes, `cursor` before the closing quote for a directory; a name containing a double quote is not offered.
+- Answer `data`: `{query, cursor, changed, message?}`. One candidate: the full name (directory with `/`). Several: the longest common start, and `message` `{text: "N matches: a, b, c…", kind: "info"}` (at most 8 names). None: unchanged, `message` "no match". A missing or unreadable directory: unchanged, `message` kind `error` ("directory not found: …" or "cannot read: …"). The cursor is an offset in UTF-16 code units for Qt's text input. A name with a space or single quote is written in double quotes, with the cursor before the closing quote for a directory. A name containing a double quote is not offered.
 - Logs counts only (never names): `helper:search` debug "complete mode=… candidates=N".
 
 ## Exit and failure

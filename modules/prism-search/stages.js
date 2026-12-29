@@ -88,6 +88,7 @@ function plan(mode, query, cfg, scope) {
         "query": q,
         "stages": [],
         "web": false,
+        "engine": null,
         "hint": ""
     };
     if (q === "") {
@@ -151,6 +152,11 @@ function plan(mode, query, cfg, scope) {
         out.stages = out.stages.concat(homeStages(q, cfg));
         out.web = true;
         break;
+    }
+    if (out.web) {
+        var wanted = trim(pick(cfg, "searchEngine", ""));
+        out.searchUrl = wanted === "" ? pick(cfg, "searchUrl", "") : "";
+        out.engine = wanted || (out.searchUrl ? "Custom" : "DuckDuckGo");
     }
     return out;
 }
@@ -313,15 +319,19 @@ function build(p, states, expanded) {
                 };
         }
     }
-    if (p.web && p.query !== "") {
+    if (p.engine) {
+        var title = "Search the web for «" + p.query + "»";
         out.rows.push({
             "id": "web",
-            "title": "Search the web for «" + p.query + "»",
+            "title": title,
+            "subtitle": p.engine,
             "icon": "web-browser"
         });
-        out.actions["web"] = {
+        out.actions.web = {
             "kind": "web",
-            "query": p.query
+            "query": p.query,
+            "searchEngine": p.engine,
+            "searchUrl": p.searchUrl
         };
     }
     if (out.message === null && failed !== null && out.rows.length === 0)

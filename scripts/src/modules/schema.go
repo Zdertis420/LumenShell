@@ -88,7 +88,18 @@ func runSchema(in map[string]any) {
 		sort.Strings(keys)
 		for _, k := range keys {
 			if rule, ok := settings[k].(map[string]any); ok {
-				fields[k] = settingSchema(rule)
+				schema := settingSchema(rule)
+				if m.ID == "prism" {
+					switch k {
+					case "searchUrl":
+						schema["pattern"] = `^https?://(?:(?!%s).)*%s(?:(?!%s).)*$`
+					case "systemRoots", "commandDirs":
+						if items, ok := schema["items"].(map[string]any); ok {
+							items["pattern"] = "^/"
+						}
+					}
+				}
+				fields[k] = schema
 			}
 		}
 		desc, _ := m.Manifest["name"].(string)

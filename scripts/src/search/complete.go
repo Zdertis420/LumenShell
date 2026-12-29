@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"unicode/utf16"
 )
 
 const (
@@ -19,7 +20,7 @@ const (
 func opComplete(req *request) (any, *failure) {
 	rs := []rune(req.Query)
 	unchanged := func(msg *message) (any, *failure) {
-		out := map[string]any{"query": req.Query, "cursor": len(rs), "changed": false}
+		out := map[string]any{"query": req.Query, "cursor": len(utf16.Encode(rs)), "changed": false}
 		if msg != nil {
 			out["message"] = msg
 		}
@@ -104,7 +105,7 @@ func completed(rs []rune, last span, word string, keepTyping bool, partial bool,
 		text = "\"" + word + "\""
 	}
 	query := string(rs[:last.Start]) + text
-	cursor := len([]rune(query))
+	cursor := len(utf16.Encode([]rune(query)))
 	if quote && (keepTyping || partial) {
 		cursor--
 	}

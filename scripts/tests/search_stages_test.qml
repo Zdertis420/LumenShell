@@ -187,6 +187,24 @@ TestCase {
         compare(built.rows[0].title, "Search the web for «report»");
         compare(built.actions.web.kind, "web");
         compare(built.actions.web.query, "report");
+        compare(built.actions.web.searchEngine, "DuckDuckGo");
+        compare(built.actions.web.searchUrl, "");
+    }
+
+    function test_webUsesTheConfiguredEngineInBothModes() {
+        const settings = Object.assign({}, cfg, {
+            "searchEngine": "Google",
+            "searchUrl": "https://legacy.test/?q=%s"
+        });
+        for (const mode of ["web", "default"]) {
+            const p = Stages.plan(mode, "a & b", settings, null);
+            const built = Stages.build(p, {}, false);
+            compare(rowIds(built).join(","), "web");
+            compare(built.rows[0].subtitle, "Google");
+            compare(built.actions.web.query, "a & b");
+            compare(built.actions.web.searchEngine, "Google");
+            compare(built.actions.web.searchUrl, "");
+        }
     }
 
     function test_rowIdsAreStableWhenLaterStagesArrive() {

@@ -64,7 +64,7 @@ The bundled module `prism-search` gives Prism its six modes. All matching, walki
 | `@f` files | `name` or `name <directory>` | Files by name, in this order: `~/Desktop`, `~/Downloads`, `~/Documents`; files directly in `~`; other folders of `~`; `~/.cache`, `~/.local`, `~/.config`; and last a **collapsed** "System files (N)" row (Enter on it expands it). With a directory (a word that is `~`, or starts with `/`, `~/` or `./` and names an existing folder) only that folder is searched. **Enter opens a file in your editor** |
 | `@s` commands | part of a name | Executables of `~/.local/bin`, `~/bin`, `/usr/local/bin`, `/usr/bin`, `/usr/sbin`, `/bin`, `/sbin`, `/opt/bin` and your `commandDirs`, one row per name, with the full path. **Enter does nothing: commands are never run** |
 | `@g` grep | `pattern file [file ...]` | Matching lines, with the match highlighted. The pattern is a Go (RE2) regular expression (no look-ahead or back-references); quote it if it has spaces (`@g "TODO|FIXME" notes.md`). Smart case: lowercase patterns ignore case. Relative files are taken from `~`. **Enter opens the file at that line** when the editor supports it |
-| `@w` web | the text | One row "Search the web for «text»". **Enter opens your browser** on the engine's page. Nothing is sent before Enter |
+| `@w` web | the text | One row using the engine named in `searchEngine`. **Enter opens `$BROWSER`** on the selected engine’s page |
 | default | the text | Applications, then home files (same groups as `@f`, no directory is taken from the text), the collapsed system files, and last the web row |
 
 The search stops reading a group after `maxFiles` files or `searchTimeMs`; a full group ends with a "N more" row. Unreadable folders are skipped, symbolic links to folders are not followed, a file with several paths is shown once, and `/proc`, `/sys`, `/dev`, `/run` and `/tmp` are never searched.
@@ -87,7 +87,7 @@ and restart the session.
 
 ### Settings of the modes
 
-Under `modules.prism-search`; they apply to the next search.
+Configure window and search settings together under `modules.prism`. Existing search overrides under `modules.prism-search` are read as a fallback. An override under `modules.prism` takes precedence.
 
 | Key | Default | Meaning |
 |-----|---------|---------|
@@ -97,8 +97,22 @@ Under `modules.prism-search`; they apply to the next search.
 | `systemGroup`, `systemRoots` | true, `/etc /usr /opt /var /srv` | Show the system group and where it looks |
 | `commandDirs` | `[]` | Extra absolute folders for `@s` |
 | `grepMaxMatches`, `grepCase` | 500, `smart` | Grep limit (at most 1000 rows are shown) and case rule (`smart`, `ignore`, `match`) |
-| `searchUrl` | `https://duckduckgo.com/?q=%s` | Web engine: `http(s)` with one `%s` |
-| `terminal`, `terminalExecFlag` | empty, unset | Terminal program, and the flag before the command (known for kitty: none; foot and alacritty: `-e`; wezterm: `start --`; gnome-terminal: `--`) |
+| `searchEngine` | DuckDuckGo | Choose DuckDuckGo, Google, or Bing for both web search modes. |
+| `terminal`, `terminalExecFlag` | empty, unset | Terminal program and the flag before the command (known for kitty: none; foot and alacritty: `-e`; wezterm: `start --`; gnome-terminal: `--`) |
+
+Set `searchEngine` under `modules.prism` to choose a bundled engine. This example chooses Google.
+
+```json
+{
+  "modules": {
+    "prism": {
+      "searchEngine": "Google"
+    }
+  }
+}
+```
+
+A saved legacy `searchUrl` is still used if `searchEngine` is unset.
 
 Hints and error texts of the modes are fixed text of the module. Prism's own three new colors are `matchRole` (highlighted text), `messageRole` (hint line) and `errorRole` (error line).
 
@@ -126,7 +140,7 @@ All settings are under `modules.prism` in the configuration file and apply live.
 | Colors | a role (one of the 16 theme roles) for each part: `windowRole`, `borderRole`, `inputRole`, `inputTextRole`, `placeholderRole`, `prefixRole`, `titleRole`, `subtitleRole`, `hintRole`, `selectedRole`, `selectedTextRole`, `hoverRole`, `separatorRole`, `footerRole`, `emptyRole`, `matchRole`, `messageRole`, `errorRole`, `shadowRole`, `backdropRole`; and an opacity for `window`, `border`, `input`, `selected`, `hover`, `shadow` and `backdrop` (`windowOpacity` and so on) |
 | Fonts | `fontFamily`, `fontSize`, `fontWeight`, `fontItalic` for the whole window, and the same four with a role prefix (`inputFont...`, `placeholderFont...`, `titleFont...`, `subtitleFont...`, `hintFont...`, `footerFont...`, `emptyFont...`) |
 
-Every color is a role of the active theme, so the window follows theme and wallpaper changes live. A role the theme lacks falls back to that part's default with an error; a pair of roles whose text contrast against its background is below 4.5:1 is reported as a warning (your choice is kept). A font family that is not installed falls back to the design token family with a warning. Some spacings have no key of their own and follow a neighbor key (the icon-to-text gap follows `rowPadding`, the footer padding follows `inputPadding`, and so on; the table is in the contract).
+Every color is a role of the active theme, so the window follows theme and wallpaper changes live. A role the theme lacks falls back to that part's default with an error. Prism reports text contrast below 4.5:1 as a warning. Match highlights, messages and errors use `onSurface` when their configured role falls below 4.5:1 and `onSurface` meets it against the window color. The configured role stays saved. A font family that is not installed falls back to the design token family with a warning. Some spacings have no key of their own and follow a neighboring setting. For example, the icon-to-text gap follows `rowPadding` and the footer padding follows `inputPadding`.
 
 Examples:
 

@@ -1,8 +1,8 @@
 # Contract: settings
 
-## Module `prism-search` (`modules.prism-search.*`)
+## Search settings (`modules.prism.*`)
 
-All are override-only, validated by the existing module rules, applied to the next search (read from `api.settings.values` at each query), and shown by `lumen modules show prism-search`.
+All are override-only, validated by the existing module rules, applied to the next search and shown by `lumen modules show prism`. The source reads the host’s resolved settings through its Prism slot.
 
 | Key | Type | Default | Range / rule | Meaning |
 |-----|------|---------|--------------|---------|
@@ -16,11 +16,12 @@ All are override-only, validated by the existing module rules, applied to the ne
 | `commandDirs` | stringlist | `[]` | up to 16 absolute paths | Extra command folders after the default ones |
 | `grepMaxMatches` | integer | 500 | 10 to 10000 | Matches before grep stops |
 | `grepCase` | string | `smart` | `smart`, `ignore`, `match` | Case rule for grep |
-| `searchUrl` | string | `https://duckduckgo.com/?q=%s` | `http(s)` URL with exactly one `%s`, at most 200 chars | The web search engine |
+| `searchEngine` | string | empty | DuckDuckGo, Google, Bing, or empty | Provider used in both modes. Empty uses a saved legacy URL or DuckDuckGo. An unknown name produces a setting error. |
+| `searchUrl` | legacy string | unset | HTTP(S) URL with one `%s`, up to 200 characters | Supplies the previous custom URL when no engine is named. |
 | `terminal` | string | `""` | max 128 chars | Terminal program for the editor and for `Terminal=true` apps; empty means `TERMINAL` |
 | `terminalExecFlag` | string | null (unset) | max 16 chars | Flag that precedes the command in the terminal; unset follows the terminal's known flag, else `-e` |
 
-A bad value falls back for that key with an error naming `modules.prism-search` and the key. A relative path in `systemRoots` or `commandDirs` is a bad entry (dropped and reported, as for any stringlist); a missing directory is skipped with one warning in `lumen modules show`.
+A bad value falls back for that key with an error naming `modules.prism` and the key. A relative path in `systemRoots` or `commandDirs` is a bad entry (dropped and reported, as for any stringlist); a missing directory is skipped with one warning in `lumen modules show`.
 
 The wording of the hints and messages of the source is fixed text of the module (it is not a visible component, only strings shown in Prism's message line, which Prism styles).
 
@@ -33,3 +34,5 @@ The wording of the hints and messages of the source is fixed text of the module 
 | `errorRole` | string (theme role) | `error` | Color of the message line (`error`) |
 
 Role lists are the same 16 roles as the other color settings; the existing test that keeps the list equal to `Theme.qml` covers them. The font of the message line is the empty-state font (no new font keys).
+
+Prism keeps the saved role and reports any contrast below 4.5:1. For these three roles it displays `onSurface` when the configured role is below that threshold and `onSurface` reaches it against the window color.

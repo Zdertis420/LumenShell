@@ -252,9 +252,12 @@ func (r *rule) check(v any, dataDir string) string {
 		if n := utf8.RuneCountInString(s); (r.hasMinLen && n < r.minLen) || (r.hasMaxLen && n > r.maxLen) {
 			return "must be a string" + r.lengthText()
 		}
+		if r.key == "modules.prism.searchUrl" && !validSearchURL(s) {
+			return "must be an HTTP(S) search URL with exactly one %s"
+		}
 		if allowed := r.allowed(dataDir); allowed != nil {
 			for _, a := range allowed {
-				if a == s {
+				if a == s || (r.key == "modules.prism.searchEngine" && strings.EqualFold(a, strings.TrimSpace(s))) {
 					return ""
 				}
 			}
@@ -262,6 +265,30 @@ func (r *rule) check(v any, dataDir string) string {
 		}
 	}
 	return ""
+}
+
+func legacyPrismSearchKey(key string) string {
+	name, ok := strings.CutPrefix(key, "modules.prism.")
+	if !ok {
+		return ""
+	}
+	switch name {
+	case "rowsPerGroup", "maxFiles", "searchTimeMs", "hiddenFiles", "hiddenHomeDirs",
+		"systemGroup", "systemRoots", "commandDirs", "grepMaxMatches", "grepCase",
+		"searchEngine", "searchUrl", "terminal", "terminalExecFlag":
+		return "modules.prism-search." + name
+	}
+	return ""
+}
+
+func validSearchURL(template string) bool {
+	if strings.Count(template, "%s") != 1 || strings.ContainsAny(template, " \t\r\n") {
+		return false
+	}
+	scheme, rest, _ := strings.Cut(template, "://")
+	host := strings.FieldsFunc(rest, func(r rune) bool { return r == '/' || r == '?' || r == '#' })
+	return (scheme == "http" || scheme == "https") && rest != "" &&
+		!strings.ContainsRune("/?#", rune(rest[0])) && len(host) > 0 && !strings.Contains(host[0], "%s")
 }
 
 func (r *rule) lengthText() string {
@@ -298,6 +325,8 @@ func (r *rule) filterList(v any) ([]any, []droppedEntry) {
 			dropped = append(dropped, droppedEntry{i, "is empty; entry dropped", s})
 		case utf8.RuneCountInString(s) > maxListEntryChars:
 			dropped = append(dropped, droppedEntry{i, fmt.Sprintf("is longer than %d characters; entry dropped", maxListEntryChars), cutValue(s)})
+		case (r.key == "modules.prism.systemRoots" || r.key == "modules.prism.commandDirs") && !filepath.IsAbs(s):
+			dropped = append(dropped, droppedEntry{i, "is not an absolute path; entry dropped", s})
 		default:
 			kept = append(kept, s)
 		}

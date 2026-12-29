@@ -80,6 +80,16 @@ func fileArgs(editor, path string, line int) []string {
 
 func opWeb(req *request) (any, *failure) {
 	tmpl := req.SearchURL
+	if tmpl == "" {
+		switch strings.ToLower(strings.TrimSpace(req.SearchEngine)) {
+		case "duckduckgo":
+			tmpl = "https://duckduckgo.com/?q=%s"
+		case "google":
+			tmpl = "https://www.google.com/search?q=%s"
+		case "bing":
+			tmpl = "https://www.bing.com/search?q=%s"
+		}
+	}
 	if !(strings.HasPrefix(tmpl, "http://") || strings.HasPrefix(tmpl, "https://")) || strings.Count(tmpl, "%s") != 1 {
 		return nil, fail("bad_engine", "The search engine address is not valid.")
 	}

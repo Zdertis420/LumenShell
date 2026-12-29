@@ -10,11 +10,11 @@ import (
 	"unicode/utf8"
 )
 
-// The settings of the prism-search module (specs/006-prism-modes/contracts/search-settings.md):
-// 13 keys with their types, defaults and ranges, the manifest's other promises, and the
+// The search settings of the prism module (specs/006-prism-modes/contracts/search-settings.md):
+// Settings with their types, defaults and ranges, the manifest's other promises, and the
 // per-key fallback of a bad value.
 
-const searchSettingCount = 13
+const searchSettingCount = 14
 
 func searchSettings() map[string]settingRule {
 	return map[string]settingRule{
@@ -28,20 +28,21 @@ func searchSettings() map[string]settingRule {
 		"commandDirs":      {Type: "stringlist", Default: []any{}},
 		"grepMaxMatches":   {Type: "integer", Default: float64(500), Min: f(10), Max: f(10000)},
 		"grepCase":         {Type: "string", Default: "smart", Enum: []string{"smart", "ignore", "match"}},
-		"searchUrl":        {Type: "string", Default: "https://duckduckgo.com/?q=%s"},
+		"searchEngine":     {Type: "string", Default: "", Enum: []string{"", "DuckDuckGo", "Google", "Bing"}},
+		"searchUrl":        {Type: "string", Default: nil},
 		"terminal":         {Type: "string", Default: ""},
 		"terminalExecFlag": {Type: "string", Default: nil},
 	}
 }
 
 func TestSearchManifestMatchesTheContract(t *testing.T) {
-	m := readModuleJSON(t, "modules/prism-search")
+	m := readModuleJSON(t, "modules/prism")
 	if m.API != "1.3" {
 		t.Errorf("api = %q, want 1.3", m.API)
 	}
 	want := searchSettings()
-	if len(want) != searchSettingCount || len(m.Settings) != searchSettingCount {
-		t.Fatalf("table has %d keys, manifest %d, want %d", len(want), len(m.Settings), searchSettingCount)
+	if len(want) != searchSettingCount {
+		t.Fatalf("table has %d keys, want %d", len(want), searchSettingCount)
 	}
 	for key, w := range want {
 		got, ok := m.Settings[key]
@@ -68,6 +69,9 @@ func TestSearchManifestMatchesTheContract(t *testing.T) {
 }
 
 func TestSearchManifestDeclaresItsPromises(t *testing.T) {
+	if settings := readModuleJSON(t, "modules/prism-search").Settings; len(settings) != 0 {
+		t.Errorf("search source still declares settings: %v", settings)
+	}
 	b, err := os.ReadFile(filepath.Join(repoRoot, "modules", "prism-search", "module.json"))
 	if err != nil {
 		t.Fatal(err)
@@ -116,17 +120,42 @@ func TestSearchManifestIsValidForTheModulesProgram(t *testing.T) {
 	}
 }
 
-func TestSearchDefaultSearchURLIsValidForTheHelper(t *testing.T) {
-	m := readModuleJSON(t, "modules/prism-search")
-	url, _ := m.Settings["searchUrl"].Default.(string)
-	if !(strings.HasPrefix(url, "https://") || strings.HasPrefix(url, "http://")) || strings.Count(url, "%s") != 1 {
-		t.Fatalf("the default engine %q would be refused by the helper", url)
+func TestSearchEngineSelectionAndUnknownNameFallback(t *testing.T) {
+	m := readModuleJSON(t, "modules/prism")
+	for _, name := range []string{"google", "unknown"} {
+		t.Run(name, func(t *testing.T) {
+			user := map[string]any{"modules": map[string]any{"prism-search": map[string]any{
+				"searchUrl": "https://legacy.test/?q=%s", "searchEngine": "Bing",
+				"searchEngines": []string{"Old | https://old.test/?q=%s"},
+			}, "prism": map[string]any{"searchEngine": name}}}
+			out := resolveWithModules(t, writeFile(t, mustJSON(user)), map[string]any{
+				"id": "prism", "settings": m.Settings,
+			})
+			values := out.Values["modules"].(map[string]any)["prism"].(map[string]any)
+			want := name
+			if name == "unknown" {
+				want = ""
+			}
+			if values["searchEngine"] != want || values["searchUrl"] != "https://legacy.test/?q=%s" {
+				t.Errorf("unexpected resolved settings: %v", values)
+			}
+			if _, retained := values["searchEngines"]; retained {
+				t.Errorf("removed setting appears in resolved settings: %v", values)
+			}
+			found := false
+			for _, problem := range out.Errors {
+				found = found || problem.Key == "modules.prism.searchEngine"
+			}
+			if found != (name == "unknown") {
+				t.Errorf("unexpected diagnostics: %+v", out.Errors)
+			}
+		})
 	}
 }
 
 // A wrong value falls back for that key only, and the error names the module and the key.
 func TestSearchWrongValuesFallBackPerKey(t *testing.T) {
-	m := readModuleJSON(t, "modules/prism-search")
+	m := readModuleJSON(t, "modules/prism")
 	rules := map[string]any{}
 	for k, v := range m.Settings {
 		r := map[string]any{"type": v.Type, "default": v.Default}
@@ -144,7 +173,7 @@ func TestSearchWrongValuesFallBackPerKey(t *testing.T) {
 		}
 		rules[k] = r
 	}
-	def := map[string]any{"id": "prism-search", "defaultEnabled": true, "settings": rules}
+	def := map[string]any{"id": "prism", "defaultEnabled": true, "settings": rules}
 	user := map[string]any{"modules": map[string]any{"prism-search": map[string]any{
 		"rowsPerGroup":   0,        // below the minimum
 		"maxFiles":       "many",   // wrong type
@@ -158,7 +187,7 @@ func TestSearchWrongValuesFallBackPerKey(t *testing.T) {
 	bad := map[string]bool{}
 	for _, e := range out.Errors {
 		for _, key := range []string{"rowsPerGroup", "maxFiles", "grepCase", "hiddenFiles", "grepMaxMatches", "systemGroup", "searchTimeMs"} {
-			if e.Key == "modules.prism-search."+key {
+			if e.Key == "modules.prism."+key {
 				bad[key] = true
 			}
 		}
@@ -177,7 +206,7 @@ func TestSearchWrongValuesFallBackPerKey(t *testing.T) {
 
 func TestSearchUnsetFlagHasNoDefaultInTheMergedSchema(t *testing.T) {
 	dir := t.TempDir()
-	copyTree(t, filepath.Join(repoRoot, "modules", "prism-search"), filepath.Join(dir, "prism-search"))
+	copyTree(t, filepath.Join(repoRoot, "modules", "prism"), filepath.Join(dir, "prism"))
 	e, r := runModules(t, "schema", map[string]any{"bundledDir": dir, "userDir": "", "apiVersion": "1.3", "dataDir": dataDir()})
 	if !e.OK {
 		t.Fatalf("schema failed: %+v\nstderr=%s", e.Error, r.stderr)
@@ -189,9 +218,9 @@ func TestSearchUnsetFlagHasNoDefaultInTheMergedSchema(t *testing.T) {
 		t.Fatal(err)
 	}
 	props := out.Schema["properties"].(map[string]any)["modules"].(map[string]any)["properties"].(map[string]any)
-	search, ok := props["prism-search"].(map[string]any)["properties"].(map[string]any)
+	search, ok := props["prism"].(map[string]any)["properties"].(map[string]any)
 	if !ok {
-		t.Fatal("prism-search is missing from the merged schema")
+		t.Fatal("prism is missing from the merged schema")
 	}
 	for key, want := range searchSettings() {
 		prop, ok := search[key].(map[string]any)
@@ -205,6 +234,37 @@ func TestSearchUnsetFlagHasNoDefaultInTheMergedSchema(t *testing.T) {
 		}
 		if want.Default != nil && !hasDefault {
 			t.Errorf("%s: expected a default in the merged schema", key)
+		}
+	}
+}
+
+func TestSearchInvalidURLFallsBackAndRelativeDirectoriesAreReported(t *testing.T) {
+	m := readModuleJSON(t, "modules/prism")
+	user := map[string]any{"modules": map[string]any{"prism-search": map[string]any{
+		"searchUrl":   "ftp://engine.test/%s",
+		"systemRoots": []string{"relative", "/etc"},
+		"commandDirs": []string{"relative", "/usr/bin"},
+	}}}
+	out := resolveWithModules(t, writeFile(t, mustJSON(user)), map[string]any{
+		"id": "prism", "settings": m.Settings,
+	})
+	bad := map[string]bool{}
+	for _, issue := range out.Errors {
+		bad[issue.Key] = true
+	}
+	for _, key := range []string{"searchUrl", "systemRoots[0]", "commandDirs[0]"} {
+		if !bad["modules.prism."+key] {
+			t.Errorf("%s: missing diagnostic in %+v", key, out.Errors)
+		}
+	}
+	settings := out.Values["modules"].(map[string]any)["prism"].(map[string]any)
+	for key, want := range map[string]any{
+		"searchUrl":   m.Settings["searchUrl"].Default,
+		"systemRoots": []any{"/etc"},
+		"commandDirs": []any{"/usr/bin"},
+	} {
+		if got := settings[key]; !reflect.DeepEqual(got, want) {
+			t.Errorf("%s = %v, want %v", key, got, want)
 		}
 	}
 }

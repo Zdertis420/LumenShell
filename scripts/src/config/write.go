@@ -148,6 +148,9 @@ func runUnset(in map[string]any) {
 		if deletePath(tree, k) {
 			changed = true
 		}
+		if legacy := legacyPrismSearchKey(k); legacy != "" && deletePath(tree, legacy) {
+			changed = true
+		}
 	}
 	if !changed {
 		succeed(map[string]any{"written": false})

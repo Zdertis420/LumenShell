@@ -33,6 +33,7 @@ Scope {
     readonly property var fontResult: Geometry.fonts(settings, tokens, installedFamilies)
     readonly property var letterResult: Prefix.checkLetters(settings)
     readonly property int rowLimit: Rows.ROW_LIMIT
+    readonly property color searchTextFallback: root.api.theme.roles.onSurface ?? "transparent"
     readonly property var colors: ({
         "window": paint("windowRole", "windowOpacity"),
         "border": paint("borderRole", "borderOpacity"),
@@ -49,9 +50,9 @@ Scope {
         "separator": paint("separatorRole", ""),
         "footer": paint("footerRole", ""),
         "empty": paint("emptyRole", ""),
-        "match": paint("matchRole", ""),
-        "message": paint("messageRole", ""),
-        "error": paint("errorRole", ""),
+        "match": searchTextColor("matchRole"),
+        "message": searchTextColor("messageRole"),
+        "error": searchTextColor("errorRole"),
         "shadow": paint("shadowRole", "shadowOpacity"),
         "backdrop": paint("backdropRole", "backdropOpacity")
     })
@@ -90,6 +91,7 @@ Scope {
         "matchRole": baseColor("matchRole"),
         "messageRole": baseColor("messageRole"),
         "errorRole": baseColor("errorRole"),
+        "searchTextFallback": root.searchTextFallback,
         "inputOpacity": settings.inputOpacity ?? 1,
         "selectedOpacity": settings.selectedOpacity ?? 1
     })
@@ -109,7 +111,9 @@ Scope {
     // Row problems per source, as item warnings.
     readonly property var itemWarnings: Object.keys(sourceWarnings).sort().reduce((acc, key) => {
         return acc.concat(sourceWarnings[key]);
-    }, [])
+    }, []).concat(Object.keys(sources).sort().reduce((acc, key) => {
+        return acc.concat(sources[key].slot.diagnostics);
+    }, []))
     readonly property string itemWarningsKey: JSON.stringify(itemWarnings)
     // ---- the window's state (data-model.md) ----
     property bool shown: false
@@ -183,6 +187,10 @@ Scope {
 
     function paint(roleKey: string, opacityKey: string) : color {
         return Qt.alpha(root.baseColor(roleKey), opacityKey === "" ? 1 : (root.settings[opacityKey] ?? 1));
+    }
+
+    function searchTextColor(roleKey: string) : color {
+        return Geometry.readableSearchText(root.baseColor(roleKey), root.baseColor("windowRole"), root.searchTextFallback);
     }
 
     // The rows of all sources, in the order of the contributions.
@@ -481,6 +489,8 @@ Scope {
             readonly property bool open: host.shown
             readonly property string selectedId: host.selectedRow && host.selectedRow.source === key ? host.selectedRow.id : ""
             readonly property int rowLimit: host.rowLimit
+            readonly property var settings: host.settings
+            property var diagnostics: []
 
             signal chosen(string id)
             // Tab was pressed (Prism 1.2.0).

@@ -1381,6 +1381,77 @@ open_prism() {
 	prism_wait 1 3 || return 1
 	sleep 0.5
 }
+
+wait_search_publication() { # previous publication count, regex, seconds
+	local i
+	for ((i=0; i<$3*20; i++)); do
+		if [ "$(count_log 'search published')" -gt "$1" ] && grep -Eq "$2" <(last_published); then
+			return 0
+		fi
+		sleep 0.05
+	done
+	return 1
+}
+
+search_expect() { # query, regex for the newest completed publication, seconds
+	local before
+	before=$(count_log 'search published')
+	"$LUMEN" modules call prism clear >/dev/null 2>&1 &&
+		search_type "$1" &&
+		wait_search_publication "$before" "$2" "$3"
+}
+
+search_helper_children() {
+	ps -o args= --ppid "$SHELL_PID" | awk -v prog="$ROOT/modules/prism-search/bin/search" '$1 == prog { n++ } END { print n+0 }'
+}
+
+search_cycles() {
+	local i first last
+	# Let Qt fill its caches before comparing the plateau with another 100 searches.
+	for ((i=0; i<110; i++)); do
+		"$LUMEN" modules call prism open >/dev/null 2>&1 &&
+			prism_wait 1 3 &&
+			search_expect '@s lumentestcmd' 'rows=1 done=true' 3 &&
+			"$LUMEN" modules call prism close >/dev/null 2>&1 &&
+			prism_wait 0 3 || { bad "open/search/close cycle $i did not finish"; return; }
+		if [ "$i" -eq 9 ]; then first=$(rss_of); fi
+	done
+	last=$(rss_of)
+	growth_check "Prism: 100 open/search/close cycles" "$first" "$last" 10
+	check "no search helper is left after 100 cycles" test "$(search_helper_children)" -eq 0
+}
+
+search_missing_helper() {
+	# Use a private shell tree so the installed helper is always available to the user.
+	local -x LUMEN_ROOT="$TMP/no-search-helper"
+	local -x LUMEN_HELPER_DIR="$ROOT/scripts/bin"
+	mkdir -p "$LUMEN_ROOT"
+	cp -a "$ROOT/shell.qml" "$ROOT/singletons" "$ROOT/data" "$ROOT/modules" "$LUMEN_ROOT/" || {
+		bad "could not stage the missing helper fixture"
+		return
+	}
+	apply_config '{"log":{"level":"debug"}}'
+	if start_shell HOME="$H" XDG_CACHE_HOME="$TMP/cache19" BROWSER="$FB/fakebrowser"; then
+		wait_log 'module:prism","msg":"prism loaded' 5 || true
+		mv "$LUMEN_ROOT/modules/prism-search/bin/search" "$TMP/withheld-search"
+		if open_prism; then
+			check "a missing helper produces a search message" search_expect '@a lumentest' 'rows=0 done=true message=error' 3
+			check "web still offers a row with the helper absent" search_expect '@w test' 'rows=1 done=true' 3
+			local actions
+			actions=$(count_log 'search action web ')
+			search_key Return
+			check "web selection reports the unavailable helper" wait_count 'search action web ' "$((actions+1))" 6
+			check "web selection fails with the helper absent" grep -Eq 'search action web (failed|timeout)' "$TMP/shell.log"
+			check "Prism remains open after the failed browser action" prism_wait 1 1
+		else
+			bad "Prism did not open with the helper absent"
+		fi
+	else
+		bad "shell did not start with the search helper absent"
+	fi
+	stop_shell
+}
+
 section_19() {
 echo "19. Prism search modes"
 if ! command -v wtype >/dev/null 2>&1; then
@@ -1475,6 +1546,37 @@ if start_shell HOME="$H" XDG_CACHE_HOME="$TMP/cache19" EDITOR="$FB/nvim" TERMINA
 		bad "Prism did not open for the Tab check"
 	fi
 
+	# The helper returns a rune offset, but Qt's cursor uses UTF-16.
+	mkdir -p "$H/Emoji 😀 folder/nested"
+	printf 'fixture\n' >"$H/Emoji 😀 folder/nested/lumencursor.txt"
+	printf 'fixture\n' >"$H/Emoji 😀 folder/lumencursor-other.txt"
+	rm -f "$TMP/editor.args"
+	if open_prism; then
+		search_type '@f lumencursor ~/Em'
+		N=$(count_log 'search completed changed=true')
+		BEFORE=$(count_log 'search published')
+		search_key Tab
+		if wait_count 'search completed changed=true' "$((N+1))" 3 &&
+			wait_search_publication "$BEFORE" 'rows=2 done=true' 3; then
+			BEFORE=$(count_log 'search published')
+			search_type 'nested'
+			if wait_search_publication "$BEFORE" 'rows=1 done=true' 3; then
+				search_key Return
+				wait_file "$TMP/editor.args" 3 && check "Tab keeps the cursor after the emoji and inside the quotes" \
+					grep -Fxq "$H/Emoji 😀 folder/nested/lumencursor.txt" "$TMP/editor.args" ||
+					bad "the file inside the completed Unicode path did not open"
+			else
+				bad "no file appeared after completing the Unicode path"
+			fi
+		else
+			bad "Tab did not complete the Unicode path"
+		fi
+		"$LUMEN" modules call prism close >/dev/null 2>&1
+		prism_wait 0 3 || bad "Prism did not close after checking the Unicode path"
+	else
+		bad "Prism did not open for the Unicode Tab check"
+	fi
+
 	# Tab does nothing in the apps mode (FR-038).
 	if open_prism; then
 		search_type "@a lumentest" && sleep 1
@@ -1546,12 +1648,57 @@ if start_shell HOME="$H" XDG_CACHE_HOME="$TMP/cache19" EDITOR="$FB/nvim" TERMINA
 	prism_wait 0 3 || true
 	[ "$(count_log 'search published')" -le $((N + 2)) ] && ok "opening and closing with no text starts no search" || bad "an empty text started a search"
 
-	# A bad setting falls back for its key only, and the report names the module and the key.
-	apply_config '{"log":{"level":"debug"},"modules":{"prism-search":{"rowsPerGroup":0,"grepCase":"loose","searchUrl":"ftp://x/%s","maxFiles":"many","systemGroup":false}}}'
-	SHOW=$("$LUMEN" modules show prism-search 2>&1)
-	for key in rowsPerGroup grepCase maxFiles; do
-		check "a wrong $key is reported with its key" grep -Eq "^  $key: must be " <<<"$SHOW"
+	# Live settings. Three scoped matches distinguish the limit from other groups.
+	printf 'fixture\n' >"$H/notes/lumensettings-a.txt"
+	printf 'fixture\n' >"$H/notes/lumensettings-b.txt"
+	mkdir -p "$H/notes/blocked"
+	printf 'fixture\n' >"$H/notes/blocked/lumensettings-c.txt"
+	if open_prism; then
+		check "the initial file limit shows all three matches" search_expect '@f lumensettings ~/notes' 'rows=3 done=true' 3
+		apply_config '{"log":{"level":"debug"},"modules":{"prism":{"rowsPerGroup":1,"searchEngine":"Google","systemGroup":false,"matchRole":"surfaceContainer","messageRole":"surfaceContainer","errorRole":"surfaceContainer"}}}'
+		check "a live rowsPerGroup edit shows one result and a more row" search_expect '@f lumensettings ~/notes' 'rows=2 done=true' 1
+		SHOW=$("$LUMEN" modules show prism 2>&1)
+		for key in matchRole messageRole errorRole; do
+			check "live $key applies to the window colors" grep -Eq "^  $key: .*contrast.*displaying onSurface" <<<"$SHOW"
+		done
+		rm -f "$TMP/browser.url"
+		check "the configured engine offers one web row" search_expect '@w live update' 'rows=1 done=true' 1
+		search_key Return
+		wait_file "$TMP/browser.url" 1 && check "the selected engine is used" grep -Fxq 'https://www.google.com/search?q=live%20update' "$TMP/browser.url" ||
+			bad "the selected engine did not reach the browser"
+		prism_wait 0 3 || bad "the live browser action did not close Prism"
+	else
+		bad "Prism did not open for live settings"
+	fi
+
+	apply_config "{\"log\":{\"level\":\"debug\"},\"modules\":{\"prism\":{\"systemRoots\":[\"$H/no-system\",\"$H/no-system\"],\"commandDirs\":[\"$H/no-bin\",\"$H/no-bin\"]}}}"
+	for key in systemRoots commandDirs; do
+		check "a missing $key directory is logged" wait_log "$key: directory does not exist" 3
 	done
+	SHOW=$("$LUMEN" modules show prism 2>&1)
+	for key in systemRoots commandDirs; do
+		check "a duplicate missing $key directory is reported once" test "$(grep -Ec "^  $key\[.*directory does not exist" <<<"$SHOW")" -eq 1
+	done
+
+	# Settings with invalid values fall back independently while other values remain in effect.
+	apply_config '{"log":{"level":"debug"},"modules":{"prism":{"rowsPerGroup":0,"grepCase":"loose","searchUrl":"ftp://x/%s","maxFiles":"many","searchTimeMs":0,"grepMaxMatches":0,"hiddenFiles":"yes","hiddenHomeDirs":"yes","terminal":false,"terminalExecFlag":false,"systemGroup":false}}}'
+	SHOW=$("$LUMEN" modules show prism 2>&1)
+	for key in rowsPerGroup grepCase searchUrl maxFiles searchTimeMs grepMaxMatches hiddenFiles hiddenHomeDirs terminal terminalExecFlag; do
+		check "a wrong $key is reported with its fallback" grep -Eq "^  $key: must be .+\(fallback:" <<<"$SHOW"
+	done
+	if open_prism; then
+		chmod 000 "$H/notes/blocked"
+		check "search continues around an unreadable directory" search_expect '@f lumensettings ~/notes' 'rows=2 done=true' 3
+		chmod 700 "$H/notes/blocked"
+		mkfifo "$H/notes/stalled"
+		check "a blocked helper run times out and leaves Prism open" search_expect '@g needle notes/stalled' 'rows=0 done=true message=error' 4
+		check "the next search works after the timeout" search_expect '@g needle notes/report-note.md' 'rows=1 done=true' 3
+		"$LUMEN" modules call prism close >/dev/null 2>&1
+		prism_wait 0 3 || bad "Prism did not close after the failure checks"
+	else
+		bad "Prism did not open for the failure checks"
+	fi
+	search_cycles
 	"$LUMEN" version >/dev/null 2>&1 && ok "the shell keeps running with wrong search settings" || bad "the shell stopped with wrong search settings"
 	ERRS=$(grep -E 'TypeError|ReferenceError|Unable to assign|Binding loop|runtime error' "$TMP/shell.log" | head -3 | cut -c1-300)
 	if [ -z "$ERRS" ]; then ok "no QML errors or binding loops"; else
@@ -1563,6 +1710,7 @@ else
 	cat "$TMP/shell.log"
 fi
 stop_shell
+search_missing_helper
 
 }
 

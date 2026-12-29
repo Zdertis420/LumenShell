@@ -155,7 +155,7 @@ func TestLaunchTerminalEntry(t *testing.T) {
 	e2 := newSearchEnv(t)
 	e2.desktop("sys", "t.desktop", "Type=Application", "Name=Top", "Exec=htop", "Terminal=true")
 	code, msg := e2.fail(map[string]any{"op": "launch", "id": "t.desktop"})
-	if code != "no_terminal" || !contains(msg, "TERMINAL") || !contains(msg, "modules.prism-search.terminal") {
+	if code != "no_terminal" || !contains(msg, "TERMINAL") || !contains(msg, "modules.prism.terminal") {
 		t.Fatalf("code=%q msg=%q", code, msg)
 	}
 }

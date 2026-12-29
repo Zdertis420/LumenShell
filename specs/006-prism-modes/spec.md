@@ -36,7 +36,7 @@ What this feature does **not** do: it does **not run commands** from the command
 - Q: With several words in the query, must every word match, or the whole text as one phrase? → A: Every word must appear in the name, in any order, ignoring case and accents.
 - Q: How does the user name a directory in files mode? → A: By writing a directory path in the query, for example `@f report ~/Documents/work`. A word that is a path (starts with `/`, `~/` or `./`, or is `~`) and names an existing directory is the search directory; the other words are the file name. With a directory, only that directory (and below) is searched, and there is no system group.
 - Q: How does the user give grep its pattern and files? → A: In the query as `<regex> <file> [<file> ...]`: the first word is the regular expression (in quotes if it holds spaces), the rest are files. Missing the pattern or the files shows a hint, not an error.
-- Q: Which search engine does web use? → A: The search engine is a named setting with a good default; the query is sent to the user's default browser as a search page for that engine.
+- Q: Which search engine does web use? → A: The user names the engine in settings. Both web search modes use that engine.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -130,21 +130,21 @@ A user types `@g TODO|FIXME notes.md plan.md` and sees every line of those files
 
 ### User Story 5 - Web search with `@w` (Priority: P2)
 
-A user types `@w how to rotate a pdf` and one row says "Search the web for «how to rotate a pdf»". On Enter, the user's default browser opens a web search page for that text.
+A user types `@w how to rotate a pdf` and sees one search suggestion for their configured engine. Pressing Enter opens its search page in the browser named by `BROWSER`.
 
 **Why this priority**: Small, independent, and the only mode with an action.
 
-**Independent Test**: Type a query with spaces, accents and symbols in web mode, press Enter, and check that the default browser opens the search page with the exact text; then check that nothing opens before Enter.
+**Independent Test**: Type a query with spaces, accents and symbols in web mode. Set the search engine to Google and check that both search modes open its search page with the exact text. Check that nothing opens before confirmation.
 
 **Acceptance Scenarios**:
 
-1. **Given** `@w` and a non-empty query, **When** the results show, **Then** exactly one row offers the web search for that query.
-2. **Given** that row and `BROWSER` is set, **When** the user presses Enter or double-clicks it, **Then** the browser named by `BROWSER` opens the search page of the configured engine with the query properly encoded, and Prism closes.
+1. **Given** `@w` and a non-empty query, **When** the results show, **Then** one row offers the search using the configured engine.
+2. **Given** an engine row and `BROWSER` is set, **When** the user presses Enter or double-clicks it, **Then** the browser named by `BROWSER` opens the search page of the selected engine with the query properly encoded, and Prism closes.
 3. **Given** a query with spaces, accents, quotes and symbols, **When** the page opens, **Then** the engine receives the text exactly as typed.
 4. **Given** nothing has been chosen, **When** the user only types, **Then** no network access happens and no browser opens.
 5. **Given** `BROWSER` is not set, **When** the user confirms, **Then** Prism stays open and shows an error that `BROWSER` is not set and that it can be set in the user's environment (for example in `.bashrc`); **Given** it is set but the browser cannot be started, **Then** Prism stays open and shows a message that the browser could not be opened.
 6. **Given** an empty query, **When** `@w` is active, **Then** no row is offered and a hint asks the user to type a query.
-7. **Given** the user sets another search engine, **When** the user confirms a query, **Then** that engine is used.
+7. **Given** the user changes their engine setting, **When** they confirm the next web search in either mode, **Then** the newly configured engine is used.
 
 ---
 
@@ -181,7 +181,7 @@ A user changes the limits and scopes: how many rows each group shows, which extr
 **Acceptance Scenarios**:
 
 1. **Given** a changed search setting, **When** the next search is run, **Then** it follows the setting within 1 second of the change and without a restart.
-2. **Given** a bad value (wrong type, out of range, a missing directory), **When** the configuration is read, **Then** that key alone falls back to its default with an error naming the module (`modules.prism-search`) and the key.
+2. **Given** a bad value (wrong type, out of range, a missing directory), **When** the configuration is read, **Then** that key alone falls back to its default with an error naming the module (`modules.prism`) and the key.
 3. **Given** the default configuration, **When** the user changes nothing, **Then** every mode works as described in the other stories.
 
 ---
@@ -276,9 +276,9 @@ A user typing a directory in the files mode (`@f report ~/Doc`) or a file in the
 
 **Web**
 
-- **FR-027**: The web mode MUST offer exactly one row, "Search the web for «query»", for a non-empty query, and MUST NOT access the network or open anything until the user confirms with Enter or a double click.
+- **FR-027**: The web mode MUST offer one row for the configured engine for a non-empty query. No browser launch or network access occurs before the user confirms a row with Enter or a double click.
 - **FR-028**: On confirmation, the web mode MUST open the browser named by `BROWSER` on the search page of the configured engine with the query correctly encoded, and then close Prism (FR-005a applies when `BROWSER` is not set). If the browser cannot be started, Prism MUST stay open and show a message.
-- **FR-029**: The search engine MUST be a named setting with a good default; the query MUST be sent only to the user's browser and MUST NOT be stored, logged with the text, or sent anywhere else by Prism.
+- **FR-029**: Prism MUST let the user select a bundled search engine for both modes. An unknown name MUST be reported as a setting error. DuckDuckGo is the default when no engine or legacy URL is configured. The query goes only to the browser on confirmation and is never stored or logged by Prism.
 
 **Default mode**
 
@@ -289,8 +289,8 @@ A user typing a directory in the files mode (`@f report ~/Doc`) or a file in the
 
 **Settings, failure, documentation**
 
-- **FR-033**: The following MUST be named, override-only settings with defaults, validation and per-key fallback, applied to the next search: the rows shown per group; the file count and time limits; whether hidden files and hidden home directories are searched; extra command directories; the grep match limit and case rule; the search engine; the terminal used to open the editor; whether the system group is shown; and the time limit for slow locations.
-- **FR-034**: A bad value MUST fall back for that key only, with an error naming the module (`modules.prism-search`, or `modules.prism` for the window's own settings) and the key; a missing directory in a setting MUST be skipped with one warning; no search failure MAY crash or freeze the shell or the window (Principle IV).
+- **FR-033**: The following MUST be named, override-only settings with defaults, validation and per-key fallback, applied to the next search: the rows shown per group; the file count and time limits; whether hidden files and hidden home directories are searched; extra command directories; the grep match limit and case rule; the selected engine name; the terminal used to open the editor; whether the system group is shown; and the time limit for slow locations.
+- **FR-034**: A bad value MUST fall back for that key only, with an error naming the module (`modules.prism`) and the key; a missing directory in a setting MUST be skipped with one warning; no search failure MAY crash or freeze the shell or the window (Principle IV).
 - **FR-035**: Every new setting MUST appear in Prism's schema and in the merged schema, and in `lumen modules show prism` with its errors and warnings.
 - **FR-036**: The documentation MUST describe each mode's rules and the file-ordering groups, the query forms of the files and grep modes with examples, the settings, what choosing each kind of result does, the `EDITOR` and `BROWSER` requirement with how to set them so that Lumen sees them, and the fact that commands are not run; and MUST note that no new keyboard command is added (Principle VIII).
 - **FR-037**: Automated checks MUST cover, with fixed test data: the ordering and the collapsed system group; the directory form; command resolution; desktop-entry visibility and precedence; grep splitting, smart case and the invalid or binary cases; web encoding; and the default mode's final order.
@@ -336,7 +336,7 @@ This feature adds no visible component: it fills the Feature V window, which alr
 - **SC-004**: In 100% of checked cases, a query with a named existing directory shows results only from inside that directory and no system group.
 - **SC-005**: In commands mode, 100% of listed names are executable and each name appears once, with the path the shell would use.
 - **SC-006**: In grep mode, the listed lines and line numbers match a reference search on the same files in 100% of checked cases, including smart case, quoted patterns and several files.
-- **SC-007**: In web mode, the browser receives the typed query exactly (including accents, spaces and symbols) in 100% of checked queries, and no browser opens or network access happens before the user confirms.
+- **SC-007**: In web mode, the selected engine's URL receives the typed query exactly through the browser (including accents, spaces and symbols) in 100% of checked queries, and no browser opens or network access happens before the user confirms.
 - **SC-008**: In the default mode, the order apps → home files → collapsed system files → web suggestion holds in 100% of checked queries, and the web suggestion is present for every non-empty query.
 - **SC-009**: A user can find a known app, file, command or line of text with one typed prefix and a few letters, in under 10 seconds, on the first try, in at least 90% of checked attempts.
 - **SC-010**: With 10 deliberately wrong search settings, Prism still searches in every mode, each wrong key falls back alone, and 100% of them are named in the module's report.
@@ -356,13 +356,17 @@ This feature adds no visible component: it fills the Feature V window, which alr
 - "Other directories in `~`" means the non-hidden directories directly in the home other than `Desktop`, `Downloads` and `Documents`, searched at any depth.
 - Hidden directories of the home other than `.cache`, `.local` and `.config` are not searched by default (a setting can include them).
 - Matching on names is an all-words "contains" match (FR-006) with its ranking; smarter fuzzy matching and usage-based ranking are a later feature.
-- The default search engine is a privacy-respecting one chosen in the plan; it is a setting, and the browser is the one named by `BROWSER`.
+- DuckDuckGo is the default. A valid legacy single-engine URL is used when the user has left the engine name unset. Browser selection follows `BROWSER`.
 - Opening a link in the browser is the user's explicit action (Enter), so it is consistent with the rule that network features are opt-in; Prism itself does no network access.
 - Searching is read-only; no file is created, changed or indexed to disk by this feature (an on-disk index is a possible later optimization, not required here). Opening a result in the editor is the editor's job.
 - Grep reads plain text files; compressed, archive and binary formats are not searched.
 - Searching several screens, remote machines or file contents in the files mode (searching inside files from the files mode) is out of scope.
 
 ## Refinements
+
+- 2026-12-06 (fix): remove the custom engine list and keep one setting for choosing a bundled search engine.
+
+- 2026-12-06 (fix): use `BROWSER` and replace the single configurable search URL with an ordered list of named engines. The follow-up clarification supersedes per-query engine selection. One saved engine name drives both modes.
 
 - 2026-11-10 (fix): a lone `@` was searched as a file name in the default mode and listed many unrelated rows. It now behaves like an empty query (scenario 7 of the default mode and an edge case).
 - 2026-11-10 (fix): with all results shown the selection was on the last row. The first row shown can be only the web suggestion, and keeping "the selected row" across later updates then followed it to the bottom. Added FR-031a, scenarios 5a and 5b and an edge case: the selection stays on the first row until the user moves it.

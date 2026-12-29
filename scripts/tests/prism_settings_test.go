@@ -14,7 +14,7 @@ import (
 // manifest, the theme's role list and the contract in step: 105 keys with their types,
 // defaults and ranges.
 
-const prismSettingCount = 108 // 105 of Feature V and 3 colors of Prism 1.1.0
+const prismSettingCount = 108 + searchSettingCount
 
 var prismWeights = []string{"thin", "light", "regular", "medium", "semibold", "bold", "black"}
 
@@ -120,6 +120,9 @@ func prismSettings() map[string]settingRule {
 		s[role+"FontSize"] = settingRule{Type: "integer", Default: nil, Min: f(1), Max: f(96)}
 		s[role+"FontWeight"] = settingRule{Type: "string", Default: nil, Enum: prismWeights}
 		s[role+"FontItalic"] = settingRule{Type: "boolean", Default: nil}
+	}
+	for key, rule := range searchSettings() {
+		s[key] = rule
 	}
 	return s
 }

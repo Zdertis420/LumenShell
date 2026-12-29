@@ -68,3 +68,60 @@ func TestRealMatugenAllSchemesAreCompliant(t *testing.T) {
 	}
 	t.Logf("slowest wallpaper palette (matugen included): %s", slowest)
 }
+
+func TestPrismSearchTextHasReadableThemeRoles(t *testing.T) {
+	prism := readModuleJSON(t, "modules/prism")
+	assertReadable := func(t *testing.T, p paletteResult) {
+		t.Helper()
+		roles := p.Palette.Roles
+		background := roles[prism.Settings["windowRole"].Default.(string)]
+		for _, key := range []string{"matchRole", "messageRole", "errorRole"} {
+			configured := ratio(t, roles[prism.Settings[key].Default.(string)], background)
+			effective := configured
+			if configured < 4.5 {
+				effective = ratio(t, roles["onSurface"], background)
+			}
+			t.Logf("%s: configured %.2f:1, effective %.2f:1", key, configured, effective)
+			if effective < 4.5 {
+				t.Errorf("%s: %.2f:1 with onSurface fallback, want at least 4.5:1", key, effective)
+			}
+		}
+	}
+	for _, name := range presetNames(t) {
+		t.Run(name, func(t *testing.T) {
+			p, _ := runPalette(t, nil, map[string]any{"source": "preset", "preset": name})
+			if p.Status != "ok" {
+				t.Fatalf("palette status: %s (%s)", p.Status, p.Reason)
+			}
+			assertReadable(t, p)
+		})
+	}
+	t.Run("fallback", func(t *testing.T) {
+		p, _ := runPalette(t, nil, map[string]any{"source": "preset", "preset": "absent-test-preset"})
+		if p.Status != "fallback" {
+			t.Fatalf("palette status: %s (%s)", p.Status, p.Reason)
+		}
+		assertReadable(t, p)
+	})
+	for _, fixture := range []struct {
+		mode   string
+		colors []color.RGBA
+	}{
+		{"light", []color.RGBA{{245, 240, 230, 255}, {230, 235, 250, 255}}},
+		{"dark", []color.RGBA{{10, 12, 20, 255}, {30, 25, 50, 255}}},
+	} {
+		t.Run("wallpaper-"+fixture.mode, func(t *testing.T) {
+			if _, err := exec.LookPath("matugen"); err != nil {
+				t.Skip("matugen is not installed")
+			}
+			imagePath := writeTestImage(t, fixture.mode+".png", fixture.colors)
+			p, _ := runPalette(t, nil, map[string]any{
+				"source": "wallpaper", "wallpaper": imagePath, "scheme": "scheme-tonal-spot", "mode": fixture.mode,
+			})
+			if p.Status != "ok" || p.Palette.Mode != fixture.mode {
+				t.Fatalf("palette status: %s, mode %s (%s)", p.Status, p.Palette.Mode, p.Reason)
+			}
+			assertReadable(t, p)
+		})
+	}
+}

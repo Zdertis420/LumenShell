@@ -42,6 +42,7 @@ type request struct {
 	Terminal         string   `json:"terminal"`
 	TerminalExecFlag string   `json:"terminalExecFlag"`
 	SearchURL        string   `json:"searchUrl"`
+	SearchEngine     string   `json:"searchEngine"`
 	Home             string   `json:"home"` // replaces the user's home (tests)
 }
 
@@ -115,6 +116,8 @@ func dispatch(req *request) (any, *failure) {
 		return opLaunch(req)
 	case "files":
 		return opFiles(req)
+	case "checkDirectories":
+		return opCheckDirectories(req)
 	case "commands":
 		return opCommands(req)
 	case "grep":

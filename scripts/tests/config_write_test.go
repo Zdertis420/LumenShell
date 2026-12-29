@@ -124,6 +124,17 @@ func TestUnsetRemovesKeysAndEmptyParents(t *testing.T) {
 	}
 }
 
+func TestUnsetPrismSettingAlsoRemovesItsOldSearchOverride(t *testing.T) {
+	p := writeFile(t, `{"modules":{"prism":{"searchEngine":"Google"},"prism-search":{"searchEngine":"Bing","enabled":false}}}`)
+	if e := runUnsetKeys(t, p, "modules.prism.searchEngine"); !e.OK {
+		t.Fatalf("unset failed: %+v", e.Error)
+	}
+	want := map[string]any{"modules": map[string]any{"prism-search": map[string]any{"enabled": false}}}
+	if got := readTree(t, p); !reflect.DeepEqual(got, want) {
+		t.Errorf("file = %v, want %v", got, want)
+	}
+}
+
 func TestUnsetAbsentKeyDoesNotWrite(t *testing.T) {
 	content := `{"log": {"level": "debug"}}`
 	p := writeFile(t, content)

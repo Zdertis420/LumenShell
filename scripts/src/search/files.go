@@ -52,6 +52,38 @@ func (w *walkState) stopped() bool {
 	return w.stop
 }
 
+// opCheckDirectories reports configuration paths, never paths taken from a query.
+func opCheckDirectories(req *request) (any, *failure) {
+	type directoryWarning struct {
+		Place   string `json:"place"`
+		Index   int    `json:"index"`
+		Entry   string `json:"entry"`
+		Problem string `json:"problem"`
+	}
+	warnings := []directoryWarning{}
+	for _, setting := range []struct {
+		key   string
+		paths []string
+	}{{"systemRoots", req.SystemRoots}, {"commandDirs", req.ExtraDirs}} {
+		seen := map[string]bool{}
+		for i, path := range setting.paths {
+			clean := filepath.Clean(path)
+			if seen[clean] || !filepath.IsAbs(clean) {
+				continue
+			}
+			seen[clean] = true
+			info, err := os.Stat(clean)
+			switch {
+			case os.IsNotExist(err):
+				warnings = append(warnings, directoryWarning{setting.key, i, path, "directory does not exist"})
+			case err == nil && !info.IsDir():
+				warnings = append(warnings, directoryWarning{setting.key, i, path, "path is not a directory"})
+			}
+		}
+	}
+	return map[string]any{"warnings": warnings}, nil
+}
+
 func opFiles(req *request) (any, *failure) {
 	name := strings.TrimSpace(req.Name)
 	if name == "" {

@@ -82,6 +82,12 @@ func runResolve(in map[string]any) {
 	for _, r := range rs.rules {
 		v, present := getPath(user, r.key)
 		if !present {
+			// Old Prism search overrides remain readable. The Prism setting takes precedence.
+			if legacy := legacyPrismSearchKey(r.key); legacy != "" {
+				v, present = getPath(user, legacy)
+			}
+		}
+		if !present {
 			// A non-object parent hides the key; report the parent once.
 			continue
 		}

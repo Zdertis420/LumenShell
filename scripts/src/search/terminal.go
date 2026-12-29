@@ -10,7 +10,7 @@ import (
 // The terminal in which the editor and Terminal=true applications run (research R10, FR-005b).
 // The terminal is the "terminal" setting, else the TERMINAL variable. Nothing is guessed.
 
-const noTerminalMessage = "No terminal: set modules.prism-search.terminal or the TERMINAL variable " +
+const noTerminalMessage = "No terminal: set modules.prism.terminal or the TERMINAL variable " +
 	"(see the EDITOR note: a shell startup file such as .bashrc is not read by the shell)."
 
 // execFlags is the flag that precedes the command, by terminal program name. A terminal that

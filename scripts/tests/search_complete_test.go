@@ -165,6 +165,15 @@ func TestCompleteQuotesNamesWithSpaces(t *testing.T) {
 	}
 }
 
+func TestCompleteReportsQtCursorOffsetAfterAnEmoji(t *testing.T) {
+	e := newSearchEnv(t)
+	mkdirs(t, e, "Emoji 😀 folder")
+	c := complete(t, e, "files", "report ~/Em")
+	if c.Query != "report \"~/Emoji 😀 folder/\"" || c.Cursor != len([]rune(c.Query)) {
+		t.Fatalf("got %+v, want the UTF-16 position before the closing quote", c)
+	}
+}
+
 func TestCompleteSkipsNamesWithADoubleQuote(t *testing.T) {
 	e := newSearchEnv(t)
 	e.file("say\"hi\".txt", "x")

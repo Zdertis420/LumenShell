@@ -333,6 +333,11 @@ function contrast(a, b) {
     return (hi + LUMINANCE_OFFSET) / (lo + LUMINANCE_OFFSET);
 }
 
+// Use onSurface for search text if it reaches AA when the chosen role does not.
+function readableSearchText(text, bg, fallback) {
+    return contrast(text, bg) < AA_RATIO && contrast(fallback, bg) >= AA_RATIO ? fallback : text;
+}
+
 // `fg` over `bg` with the opacity `alpha` (0..1): the color that is seen.
 function blend(fg, bg, alpha) {
     var k = clamp(alpha, 0, 1);
@@ -364,8 +369,13 @@ function contrastWarnings(c) {
         else if (bgKey === "selectedRole")
             bg = blend(c.selectedRole, windowBg, orDefault(c.selectedOpacity, 1));
         var ratio = contrast(c[textKey], bg);
-        if (ratio < AA_RATIO)
-            warn(warnings, textKey, "contrast against " + bgKey + " is " + ratio.toFixed(1) + ":1; text needs at least 4.5:1");
+        if (ratio < AA_RATIO) {
+            var problem = "contrast against " + bgKey + " is " + ratio.toFixed(1) + ":1; text needs at least 4.5:1";
+            if (c.searchTextFallback && (textKey === "matchRole" || textKey === "messageRole" || textKey === "errorRole") &&
+                contrast(c.searchTextFallback, bg) >= AA_RATIO)
+                problem += "; displaying onSurface";
+            warn(warnings, textKey, problem);
+        }
     }
     return warnings;
 }

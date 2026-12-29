@@ -165,9 +165,9 @@ Paths are relative to the repository root (see plan.md "Source Code"). Search co
 
 **Independent Test**: Change each setting in the file while Prism is open; the next search follows within a second; ten wrong values leave all modes working and each is named (quickstart scenario 10 and 11).
 
-- [ ] T048 [US7] In `modules/prism-search/Source.qml` report missing directories of `systemRoots` and `commandDirs` with `api.extensions.report`/`api.log.warn` as one warning each (FR-034), and verify that every setting is read from `api.settings.values` at each query (not cached at load), including `systemGroup` (hides the group and skips the system stage), `rowsPerGroup`, `maxFiles`, `searchTimeMs`, `hiddenFiles`, `hiddenHomeDirs`, `systemRoots`, `commandDirs`, `grepMaxMatches`, `grepCase`, `searchUrl`, `terminal` and `terminalExecFlag`; fix any setting that is only read once
-- [ ] T049 [P] [US7] Add scenarios to `scripts/tests/smoke.sh`: change `rowsPerGroup`, `searchUrl`, `matchRole`, `messageRole` and `errorRole` live and check each applies within a second, check that a missing directory in `systemRoots` or `commandDirs` gives one warning in `lumen modules show prism-search`, write ten wrong values and check each is named by `lumen modules show prism-search`, rename the helper and check that Prism and `@w` still work with a message, `chmod 000` a folder and check the search continues, and run 100 open/search/close cycles checking for no process or memory growth
-- [ ] T050 [US7] Run quickstart scenarios 10 and 11 and the hung-mount check (SC-011) on a real session and record the results in `specs/006-prism-modes/research.md`
+- [X] T048 [US7] In `modules/prism-search/Source.qml` report missing directories of `systemRoots` and `commandDirs` with `api.extensions.report`/`api.log.warn` as one warning each (FR-034), and verify that every setting is read from `api.settings.values` at each query (not cached at load), including `systemGroup` (hides the group and skips the system stage), `rowsPerGroup`, `maxFiles`, `searchTimeMs`, `hiddenFiles`, `hiddenHomeDirs`, `systemRoots`, `commandDirs`, `grepMaxMatches`, `grepCase`, `searchUrl`, `terminal` and `terminalExecFlag`; fix any setting that is only read once
+- [X] T049 [P] [US7] Add scenarios to `scripts/tests/smoke.sh`: change `rowsPerGroup`, `searchUrl`, `matchRole`, `messageRole` and `errorRole` live and check each applies within a second, check that a missing directory in `systemRoots` or `commandDirs` gives one warning in `lumen modules show prism-search`, write ten wrong values and check each is named by `lumen modules show prism-search`, rename the helper and check that Prism and `@w` still work with a message, `chmod 000` a folder and check the search continues, and run 100 open/search/close cycles checking for no process or memory growth
+- [X] T050 [US7] Run quickstart scenarios 10 and 11 and the hung-mount check (SC-011) on a real session and record the results in `specs/006-prism-modes/research.md`
 
 **Checkpoint**: All user stories are done and independently verified.
 
@@ -179,8 +179,8 @@ Paths are relative to the repository root (see plan.md "Source Code"). Search co
 - [X] T052 [P] Update `docs/layout.md` (where search code goes), `docs/dependencies.md` (optional `EDITOR`, `TERMINAL`, `BROWSER`), `docs/module-api.md` (a pointer only; interface unchanged), `README.md` and `modules/README.md`
 - [X] T053 [P] Update `examples/hello-prism-source/Source.qml` to show `setRows(rows, true)`, `setMessage` and `marks` in a few lines each, and keep `module_api_usage_test.go` passing
 - [X] T054 Run `make fmt`, `make lint`, `make test` and fix every warning; run `qmllint` and `qmlformat` on all new QML
-- [ ] T055 Run the theme check of the quickstart for the new roles: the message line, error line and highlighted text readable in two presets, a light and a dark wallpaper palette, and the fallback palette; record the result in `research.md`
-- [ ] T056 Run the complete `quickstart.md` on a real session, tick the manual scenarios, and confirm the constitution check of `plan.md` still holds (no new keyboard command, no network by Prism, no hardcoded values)
+- [X] T055 Run the theme check of the quickstart for the new roles: the message line, error line and highlighted text readable in two presets, a light and a dark wallpaper palette, and the fallback palette; record the result in `research.md`
+- [X] T056 Run the complete `quickstart.md` on a real session, tick the manual scenarios, and confirm the constitution check of `plan.md` still holds (no new keyboard command, no network by Prism, no hardcoded values)
 
 ---
 
@@ -229,6 +229,18 @@ Paths are relative to the repository root (see plan.md "Source Code"). Search co
 - [X] T080 Run `make lint`, `make test` and smoke sections 18 and 19; record the result and what was not verified in `research.md`
 
 ---
+
+## Phase 15 — Named web search engines (US5, US6, US7)
+
+- [X] T081 Update the settings schema and resolver for the ordered engine list, validation and legacy compatibility (FR-029, FR-033).
+- [X] T082 Publish one named row per engine in web mode and use the first engine in default mode. Pass the selected URL template to the existing `BROWSER` launcher (FR-027 to FR-030).
+- [X] T083 Verify list order, default choice, fallback and migration with automated tests, and cover a second-engine selection in the smoke fixture (FR-037, SC-007).
+
+## Phase 16 — Saved web engine selection (US5, US6, US7)
+
+- [X] T084 Resolve the user’s selected engine name and use it for the single web row in both modes. Preserve legacy configuration and verify fallback and the browser handoff.
+
+- [X] T085 Remove the custom engine list and use the bundled provider named by `searchEngine`.
 
 ## Dependencies & Execution Order
 

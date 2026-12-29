@@ -460,6 +460,19 @@ TestCase {
         verify(w[0].problem.indexOf("windowRole") >= 0);
     }
 
+    function test_searchTextFallsBackOnlyToReadableThemeText() {
+        compare(Geometry.readableSearchText(white, black, black), white);
+        compare(Geometry.readableSearchText(black, black, white), white);
+        compare(Geometry.readableSearchText(black, black, black), black);
+
+        const c = colors(white, black);
+        c.matchRole = black;
+        c.searchTextFallback = white;
+        const warnings = Geometry.contrastWarnings(c);
+        compare(warnings.length, 1);
+        verify(warnings[0].problem.includes("displaying onSurface"));
+    }
+
     function test_missingNewRolesAreSkipped() {
         const c = colors(white, black);
         delete c.matchRole;

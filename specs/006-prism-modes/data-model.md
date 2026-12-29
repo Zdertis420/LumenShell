@@ -22,7 +22,7 @@ Nothing is stored for the user. In memory: the source's query state. On disk: on
 | `files` (directory) | `dir` |
 | `commands` | `commands` |
 | `grep` | `grep` |
-| `web` | none (the row is built locally) |
+| `web` | none (one local row for the configured engine) |
 | `default` | `apps`, then the five file stages, then the local web row (always last) |
 
 Published rows are the rows of the longest ready prefix of stages. A failed stage is treated as ready and empty and sets a message when it is the only one.
@@ -37,7 +37,7 @@ Published rows are the rows of the longest ready prefix of stages. A failed stag
 | `command` | name, full path as subtitle | none (reported only) |
 | `group` | "System files (N)" / "(N+)", hint "expand" or "collapse" | toggles `expanded` |
 | `more` | "N more", only in a full group | message "refine your search" |
-| `web` | "Search the web for «query»" | helper `web`, then close |
+| `web` | One web suggestion with the configured engine and query in either mode. | helper `web` with the selected row’s URL template, then close |
 
 ## Helper messages (data crossing the module boundary)
 
@@ -84,4 +84,4 @@ See `contracts/search-settings.md`. Layered and override-only as every module se
 
 - An empty or whitespace query produces no run and a hint message (FR-004).
 - A stage never returns more than 1000 rows (Prism's limit); `rowsPerGroup` is at most 200.
-- Texts shown (hints, errors) are the helper's `message` strings or fixed strings of the source; none contains the user's query text except the web row's title (FR-029).
+- Texts shown (hints, errors) are the helper's `message` strings or fixed strings of the source; none contains the user's query text except the web rows, which display the query (FR-029).

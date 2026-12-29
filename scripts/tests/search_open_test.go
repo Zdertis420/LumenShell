@@ -75,7 +75,7 @@ func TestOpenErrors(t *testing.T) {
 	}
 	e.set("EDITOR=nvim")
 	code, msg = e.fail(map[string]any{"op": "open", "path": f})
-	if code != "no_terminal" || !contains(msg, "TERMINAL") || !contains(msg, "modules.prism-search.terminal") {
+	if code != "no_terminal" || !contains(msg, "TERMINAL") || !contains(msg, "modules.prism.terminal") {
 		t.Errorf("no terminal: code=%q msg=%q", code, msg)
 	}
 	e.set("TERMINAL=foot-not-installed")
@@ -111,6 +111,24 @@ func TestOpenStartsEditorDetached(t *testing.T) {
 // ---- web ----
 
 const testEngine = "https://engine.test/?q=%s"
+
+func TestWebUsesBundledEngine(t *testing.T) {
+	for name, want := range map[string]string{
+		"DuckDuckGo": "https://duckduckgo.com/?q=a%20b",
+		"google":     "https://www.google.com/search?q=a%20b",
+		"Bing":       "https://www.bing.com/search?q=a%20b",
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := newSearchEnv(t)
+			rec := e.fake("mybrowser")
+			e.set("BROWSER=mybrowser")
+			e.run(map[string]any{"op": "web", "query": "a b", "searchEngine": name})
+			if got := e.args(rec); !reflect.DeepEqual(got, []string{want}) {
+				t.Errorf("got %v, want %s", got, want)
+			}
+		})
+	}
+}
 
 func TestWebEncodesExactly(t *testing.T) {
 	e := newSearchEnv(t)

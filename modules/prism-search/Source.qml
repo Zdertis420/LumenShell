@@ -11,7 +11,8 @@ Item {
 
     required property var api
     property var slot
-    readonly property var cfg: api.settings.values
+    readonly property var cfg: slot ? slot.settings : ({})
+    readonly property string directorySettings: JSON.stringify([cfg.systemRoots ?? [], cfg.commandDirs ?? []])
     readonly property int scopeTimeoutMs: 2000 // documented constant: time limit of the quick folder check
     readonly property int actionTimeoutMs: 5000 // documented constant: time limit of launching or opening
     // The number of the current search. A late answer of an older search is ignored.
@@ -27,6 +28,39 @@ Item {
     // The message of the last Tab completion {text, kind, forText}: shown while the window text
     // is still forText, because every search publish resets the message line.
     property var note: null
+    property var directoryCheck: null
+    property var directoryWarnings: []
+
+    function checkDirectories() {
+        if (root.directoryCheck)
+            root.directoryCheck.cancel();
+
+        const settings = root.directorySettings;
+        const paths = JSON.parse(settings);
+        root.directoryCheck = root.api.run("search", {
+            "op": "checkDirectories",
+            "systemRoots": paths[0],
+            "extraDirs": paths[1]
+        }, root.scopeTimeoutMs, (res) => {
+            root.directoryCheck = null;
+            if (settings !== root.directorySettings || res.state !== "ok")
+                return ;
+
+            const warnings = res.data.warnings;
+            for (const warning of warnings) {
+                if (!root.directoryWarnings.some((previous) => {
+                    return previous.place === warning.place && previous.entry === warning.entry && previous.problem === warning.problem;
+                }))
+                    root.api.log.warn(warning.place + ": " + warning.problem, {
+                    "directory": warning.entry
+                });
+
+            }
+            root.directoryWarnings = warnings;
+            if (root.slot)
+                root.slot.diagnostics = warnings;
+        });
+    }
 
     function cancelRuns() {
         for (const r of root.runs) {
@@ -128,14 +162,15 @@ Item {
         const mode = root.slot.mode;
         const query = root.slot.query;
         const text = root.slot.text;
+        const seq = root.seq;
         const prefixLength = text.length - query.length;
-        root.api.run("search", {
+        const req = root.api.run("search", {
             "op": "complete",
             "mode": mode,
             "query": query
         }, root.scopeTimeoutMs, (res) => {
             // The text moved on while the helper ran: the answer is for text that is gone.
-            if (!root.slot || !root.slot.open || root.slot.text !== text)
+            if (seq !== root.seq || !root.slot || !root.slot.open || root.slot.text !== text)
                 return ;
 
             if (res.state !== "ok") {
@@ -153,9 +188,12 @@ Item {
             } : null;
             if (d.changed)
                 root.slot.setText(next, prefixLength + d.cursor);
+
             if (root.note)
                 root.slot.setMessage(root.note.text, root.note.kind);
+
         });
+        root.runs = root.runs.concat([req]);
     }
 
     // Runs an action of a chosen row; on success Prism closes, on failure it stays open with
@@ -208,13 +246,21 @@ Item {
             root.act({
                 "op": "web",
                 "query": a.query,
-                "searchUrl": root.cfg.searchUrl
+                "searchEngine": a.searchEngine,
+                "searchUrl": a.searchUrl
             });
             break;
         }
     }
 
-    Component.onDestruction: root.cancelRuns()
+    onDirectorySettingsChanged: Qt.callLater(root.checkDirectories)
+    Component.onCompleted: Qt.callLater(root.checkDirectories)
+    Component.onDestruction: {
+        root.cancelRuns();
+        if (root.directoryCheck)
+            root.directoryCheck.cancel();
+
+    }
 
     Connections {
         function onQueryChanged() {
@@ -227,6 +273,7 @@ Item {
 
         function onOpenChanged() {
             if (root.slot.open) {
+                Qt.callLater(root.checkDirectories);
                 Qt.callLater(root.restart);
                 return ;
             }
