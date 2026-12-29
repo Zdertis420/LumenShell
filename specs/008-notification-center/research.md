@@ -138,11 +138,11 @@ The third full module series, after the font enumeration optimization, failed th
 | 19 | 239313 | 437624 | 187804 | 50821 | 188484 |
 | 20 | 239405 | 437716 | 187896 | 50821 | 188576 |
 
-All three full module series returned the retained-entry, native-wrapper, and surface counts to zero. This demonstrates that those logical resources are cleaned up but does not establish that process-private memory stays within the required budget. The resource acceptance task remains open.
+All three full module series returned the retained-entry, native-wrapper, and surface counts to zero. This demonstrates cleanup of those logical resources. The process-private memory budget remained unmet during the automated acceptance run.
 
-The user explicitly elected to leave the failed module-cycle resource gate open. The optional comparative run of the original committed shell was stopped at the user's direction before the cycle series completed, so there is no comparative PSS result and no established cause for the anonymous-memory step. The final implementation's functional suite, smoke section 20, and Qt 6 lint passed after the font-enumeration optimization.
+At the end of automated testing, the user elected to leave the failed module-cycle resource gate open. The optional comparative run of the original committed shell was stopped at the user's direction before the cycle series completed, so there is no comparative PSS result and no established cause for the anonymous-memory step. The final implementation's functional suite, smoke section 20, and Qt 6 lint passed after the font-enumeration optimization.
 
-### Outstanding acceptance and traceability
+### Acceptance and traceability at the end of automated testing
 
 | Task | Remaining verification |
 |---|---|
@@ -153,6 +153,10 @@ The user explicitly elected to leave the failed module-cycle resource gate open.
 | T040 | Module-cycle PSS growth exceeds the +5,120 KiB threshold; the last full series measured +11,958 KiB. Idle CPU, center cycles and privacy observations passed. |
 | T042 | Five first-use participant trials, manual input/display and composited-frame observations, and the failed resource gate. |
 | T043 | Final conformance sign-off requires the outstanding acceptance evidence. The implementation retains the approved Quickshell-only notification ownership, session history, additive API, existing preference storage and explicit keyboard commands. |
+
+### Owner acceptance (2026-12-29)
+
+After subsequent manual testing, the owner considered the notification center complete and requested all specifications be marked completed. The formerly open tasks have been closed at the owner's direction, including the resource acceptance item. Detailed manual-trial measurements and a passing module-cycle PSS retest were not supplied. The measured resource failure and preceding verification history remain recorded above.
 
 ## R1. Native lifetime and identity
 

@@ -4,7 +4,7 @@
 
 **Created**: 2026-11-10
 
-**Status**: Draft
+**Status**: Complete
 
 **Input**: User description: "Feature VI. Prism modes. Prism operates in 6 modes: default, apps, files, commands, grep and web. Every mode works by its rules: Apps: searches desktop entries only (system-wide + user's locals). Files: if the user specifies only a file name, search in the user's home (priority ~/{Desktop,Downloads,Documents} -> ~ (just home) -> other directories in ~ -> ~/.{cache,local,config}) + system-wide (shown collapsed because there may be hundreds of system files and caches); the user may also specify a searching directory, in which case search only in the given directory. Commands: search only in all default bin directories (system-wide + user's locals); in this feature only searching for them. Grep: awaits a regex string and a file (or files). Web: opens the user's default browser with the user's query. Default: searches for apps first, then files (without directory specified), and in the very end (after collapsed system files) suggests web search."
 

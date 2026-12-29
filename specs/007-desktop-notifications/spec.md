@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-06
 
-**Status**: Draft
+**Status**: Complete
 
 **Input**: Receive desktop notifications, show themed popups, handle expiry and dismissal, and let users choose where popups appear.
 

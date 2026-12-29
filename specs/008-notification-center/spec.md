@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-29
 
-**Status**: Draft
+**Status**: Complete
 
 **Input**: Extend desktop notifications with notification history, an unread count, a bar bell, individual removal and clear-all, do-not-disturb, configurable panel appearance and placement, and optional keyboard access.
 
