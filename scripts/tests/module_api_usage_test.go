@@ -19,6 +19,7 @@ func documentedAPIMembers(t *testing.T) map[string]bool {
 	for _, contract := range []string{
 		filepath.Join("specs", "002-modules", "contracts", "module-api.md"),
 		filepath.Join("specs", "003-bar", "contracts", "module-api-1.1.md"),
+		filepath.Join("specs", "008-notification-center", "contracts", "module-api-1.4.md"),
 	} {
 		b, err := os.ReadFile(filepath.Join(repoRoot, contract))
 		if err != nil {
@@ -32,6 +33,23 @@ func documentedAPIMembers(t *testing.T) map[string]bool {
 		t.Fatalf("found only %d documented members; did the contract format change?", len(members))
 	}
 	return members
+}
+
+func TestInterface14Documentation(t *testing.T) {
+	for file, names := range map[string][]string{
+		"module-api.md": {"`api.shared`", "1.4", "notificationServiceState"},
+		"bar.md":        {"`slot.anchorRect`", "`slot.backgroundColor`"},
+	} {
+		body, err := os.ReadFile(filepath.Join(repoRoot, "docs", file))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, name := range names {
+			if !strings.Contains(string(body), name) {
+				t.Errorf("%s lacks %s", file, name)
+			}
+		}
+	}
 }
 
 // stripQML removes comments and string literals, so words in them are not mistaken for code.
@@ -141,7 +159,7 @@ func TestItemsUseOnlyDocumentedSlotMembers(t *testing.T) {
 	}
 	var items []string
 	// Every QML file of the item modules (the item and ItemLook.qml), and the example's.
-	for _, pattern := range []string{"modules/bar-*/*.qml", "examples/*/Item.qml"} {
+	for _, pattern := range []string{"modules/bar-*/*.qml", "modules/notifications/Bell*.qml", "examples/*/Item.qml", "scripts/tests/fixtures/modules/api-probe/Item.qml"} {
 		m, _ := filepath.Glob(filepath.Join(repoRoot, pattern))
 		items = append(items, m...)
 	}

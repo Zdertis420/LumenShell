@@ -76,7 +76,7 @@ var barSettings = map[string]settingRule{
 	"screens":           {Type: "stringlist", Default: []any{"all"}},
 	"left":              {Type: "stringlist", Default: []any{}},
 	"center":            {Type: "stringlist", Default: []any{"bar-clock"}},
-	"right":             {Type: "stringlist", Default: []any{"bar-sound", "bar-battery"}},
+	"right":             {Type: "stringlist", Default: []any{"bar-sound", "bar-battery", "notifications/bell"}},
 	"focusScreen":       {Type: "string", Default: ""},
 	"style":             {Type: "string", Default: "solid", Enum: []string{"solid", "islands", "frame"}},
 	"thickness":         {Type: "integer", Default: nil, Min: f(16), Max: f(256)},

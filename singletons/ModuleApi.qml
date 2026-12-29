@@ -27,6 +27,8 @@ QtObject {
     readonly property string id: moduleId
     readonly property string name: manifest.name ?? moduleId
     readonly property string version: manifest.version ?? ""
+    // A module may publish its own live facade to its contributed items.
+    property QtObject shared: null
     // Theme roles (live) and design tokens: always allowed.
     readonly property var theme: Theme
     readonly property var style: Style
@@ -144,6 +146,17 @@ QtObject {
     readonly property QtObject
     modules: QtObject {
         readonly property var list: api.host ? api.host.publicList() : []
+
+        // Interface 1.4: query the compositor's focused output asynchronously.
+        function focusedOutput(callback) {
+            const req = Backend.run("modules", ["focused-output"], {}, 0, done => {
+                api.pending = api.pending.filter(p => p !== done);
+                if (api.alive && callback)
+                    callback(done.state === "ok" ? done.data?.name ?? "" : "");
+            }, api.source());
+            api.pending = api.pending.concat([req]);
+            return req;
+        }
 
         // Another module's resolved settings (permission modules.read-settings).
         function settingsOf(id: string) : variant {
@@ -408,6 +421,7 @@ QtObject {
     // calling their callbacks.
     function cancelAll() {
         api.alive = false;
+        api.shared = null;
         for (const req of api.pending) {
             try {
                 req.cancel();

@@ -1,5 +1,9 @@
 # The bar
 
+Interface 1.4 adds two reactive slot facts. `slot.anchorRect` contains the shown item holder's logical-pixel rectangle relative to its own screen, and is null when hidden, staged, dropped or without a display. `slot.backgroundColor` is the effective color of the selected bar style's surface, including its opacity. Existing popup and slot behavior remains compatible.
+
+The built-in default right list now ends with `notifications/bell`. Click it to open the [notification center](notifications.md) on that bar's display. It shows the unread count, do not disturb and native service status. The short item name `notifications` also resolves to the bell. Explicit user lists are preserved, including an empty right list; removing the bell leaves the center command available.
+
 The bar is a bundled module (`bar`). It is a frame with three places, **left**, **center** and **right**, on every screen you choose. It contains no items of its own: every item is supplied by another module (the clock, the sound level and the battery are `bar-clock`, `bar-sound` and `bar-battery`), and you decide which items appear, and in which order, in the configuration file.
 
 The bar can sit on any of the four edges of the screen and has three looks: **solid** (one strip), **islands** (three separate pills) and **frame** (a border around the whole screen). Colors, fonts, sizes, corner radii and spacing are all settings, so you never have to touch the code. See [Styles](#styles), [The look](#the-look) and [Vertical bars](#vertical-bars).

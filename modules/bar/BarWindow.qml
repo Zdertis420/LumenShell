@@ -116,6 +116,11 @@ PanelWindow {
         return m;
     }
 
+    function holderRect(holder) : variant {
+        return { "x": win.originX() + holder.x, "y": win.originY() + holder.y,
+                 "width": holder.width, "height": holder.height };
+    }
+
     // slot.popup.open for the item with this key. Refused for an item that is not shown.
     function openPopup(key: string, component, options) : bool {
         let entry = null;
@@ -141,12 +146,7 @@ PanelWindow {
             win.api.log.warn("popup window could not be created");
             return false;
         }
-        host.anchorRect = {
-            "x": win.originX() + entry.holder.x,
-            "y": win.originY() + entry.holder.y,
-            "width": entry.holder.width,
-            "height": entry.holder.height
-        };
+        host.anchorRect = win.holderRect(entry.holder);
         if (!host.show(component, {
             "width": options.width ?? 0,
             "height": options.height ?? 0
@@ -246,7 +246,7 @@ PanelWindow {
             "focusRole": Qt.binding(() => {
                 return win.look.focusRole;
             }),
-            "screenName": win.display ? win.display.name : ""
+            "screenName": Qt.binding(() => win.display ? win.display.name : "")
         });
         slot.popup = popupApiComponent.createObject(slot, {
             "key": ref.key
@@ -259,6 +259,7 @@ PanelWindow {
             holder.destroy();
             return null;
         }
+        slot.anchorGeometry = Qt.binding(() => win.visible && win.display && holder.parent === content && !holder.dropped && item && item.visible ? win.holderRect(holder) : null);
         item.implicitWidthChanged.connect(win.scheduleLayout);
         item.implicitHeightChanged.connect(win.scheduleLayout);
         item.visibleChanged.connect(win.scheduleLayout);
@@ -550,6 +551,9 @@ PanelWindow {
             property string textRole: "onSurface"
             property string focusRole: "primary"
             property string screenName: ""
+            property var anchorGeometry: null
+            readonly property var anchorRect: anchorGeometry
+            readonly property color backgroundColor: win.style === "islands" ? win.look.colors.island : win.style === "frame" ? win.look.colors.frame : win.look.colors.strip
             property bool focused: false
             // open(component, options), close(), isOpen, content: see popupApiComponent.
             property var popup: null

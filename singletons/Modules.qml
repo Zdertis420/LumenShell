@@ -1,6 +1,7 @@
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import "NotificationServiceStatus.js" as NotificationStatus
 pragma Singleton
 
 // Single owner of the module registry: which modules exist, whether each is enabled,
@@ -25,7 +26,12 @@ Singleton {
     // contributions, module commands, and the stringlist setting type (specs/003-bar). 1.2 added
     // unset settings (a null default) and the bar's placement facts (specs/004-bar-customization-styles).
     // 1.3 raised the limit of settings per module from 64 to 128 (specs/005-prism-window).
-    readonly property string apiVersion: "1.3"
+    readonly property string apiVersion: "1.4"
+    property string notificationServiceState: "unknown"
+    property int notificationStatusRevision: 0
+    property bool skipResumedLine: false
+    property int snapshotRevision: 0
+    property var snapshotStatus: null
     // Module records (plain objects, see specs/002-modules/data-model.md). Replaced as a
     // whole on every change, so bindings update.
     property var list: []
@@ -115,7 +121,7 @@ Singleton {
     function publicList() : variant {
         const out = [];
         for (const rec of root.list) {
-            out.push({
+            const entry = {
                 "id": rec.id,
                 "name": rec.name,
                 "version": rec.version,
@@ -132,7 +138,10 @@ Singleton {
                 "extensionPoints": rec.extensionPoints,
                 "contributions": rec.contributions,
                 "contributionStates": root.contributionStatesOf(rec)
-            });
+            };
+            if (rec.id === "notifications")
+                entry.notificationServiceState = rec.state === "loaded" ? root.notificationServiceState : "unknown";
+            out.push(entry);
         }
         return out;
     }
@@ -370,7 +379,7 @@ Singleton {
     }
 
     function summaryOf(rec) : variant {
-        return {
+        const summary = {
             "id": rec.id,
             "name": rec.name,
             "version": rec.version,
@@ -386,6 +395,9 @@ Singleton {
             }),
             "notes": root.notesOf(rec)
         };
+        if (rec.id === "notifications")
+            summary.notificationServiceState = rec.state === "loaded" ? root.notificationServiceState : "unknown";
+        return summary;
     }
 
     // Short labels for `lumen modules list`: what the module hosts and contributes to.
@@ -604,12 +616,25 @@ Singleton {
 
     function runFollower(resume: bool) {
         // After a restart only new lines matter (the log is read from its start otherwise).
-        follower.command = ["qs", "-p", Quickshell.shellDir, "log", "--follow"].concat(resume ? ["--tail", "1"] : []);
+        follower.command = ["qs", "log", "--pid", String(Quickshell.processId), "--no-color", "--follow", "--rules", "quickshell.service.notifications.info=true"].concat(resume ? ["--tail", "1"] : []);
+        root.skipResumedLine = resume;
         root.followerStart = Date.now();
         follower.running = true;
+        if (resume) {
+            root.snapshotRevision = root.notificationStatusRevision;
+            root.snapshotStatus = null;
+            statusSnapshot.running = true;
+        }
+    }
+
+    function noteNotificationStatus(state: string) {
+        root.notificationStatusRevision++;
+        root.notificationServiceState = state;
     }
 
     function followerExited() {
+        root.noteNotificationStatus("unknown");
+        statusSnapshot.running = false;
         // An exit soon after the start counts as a failure; three in a row stop the attempts.
         root.followerFailures = Date.now() - root.followerStart < 10000 ? root.followerFailures + 1 : 0;
         if (root.followerFailures >= 3) {
@@ -621,6 +646,13 @@ Singleton {
     }
 
     function onLogLine(line: string) {
+        if (root.skipResumedLine) {
+            root.skipResumedLine = false;
+            return;
+        }
+        const state = NotificationStatus.decode(line);
+        if (state !== null)
+            root.noteNotificationStatus(state);
         const clean = line.replace(/\x1b\[[0-9;]*m/g, "");
         const m = /^\s*(WARN|ERROR)\s+[A-Za-z0-9_.]+:\s+(.*)$/.exec(clean);
         if (!m)
@@ -1101,6 +1133,22 @@ Singleton {
             }
         }
 
+    }
+
+    Process {
+        id: statusSnapshot
+        command: ["qs", "log", "--pid", String(Quickshell.processId), "--no-color", "--tail", "64", "--rules", "*=false;quickshell.service.notifications.info=true;quickshell.service.notifications.warning=true"]
+        stdout: SplitParser {
+            onRead: line => {
+                const state = NotificationStatus.decode(line);
+                if (state !== null)
+                    root.snapshotStatus = state;
+            }
+        }
+        onExited: (exitCode, exitStatus) => {
+            if (exitCode === 0 && follower.running)
+                root.notificationServiceState = NotificationStatus.snapshotState(root.notificationServiceState, root.notificationStatusRevision, root.snapshotStatus, root.snapshotRevision);
+        }
     }
 
     Timer {

@@ -14,7 +14,7 @@ import (
 func scanBundled(t *testing.T) map[string]contribModule {
 	t.Helper()
 	e, r := runModules(t, "scan", map[string]any{
-		"bundledDir": filepath.Join(repoRoot, "modules"), "userDir": "", "apiVersion": "1.2",
+		"bundledDir": filepath.Join(repoRoot, "modules"), "userDir": "", "apiVersion": "1.4",
 	})
 	if !e.OK {
 		t.Fatalf("scan failed: %+v\nstderr=%s", e.Error, r.stderr)
@@ -44,7 +44,7 @@ func manifestSettings(t *testing.T, m contribModule) map[string]map[string]any {
 
 func TestBundledBarModulesAreValid(t *testing.T) {
 	mods := scanBundled(t)
-	for _, id := range []string{"bar", "bar-clock", "bar-sound", "bar-battery"} {
+	for _, id := range []string{"bar", "bar-clock", "bar-sound", "bar-battery", "notifications"} {
 		m, ok := mods[id]
 		if !ok {
 			t.Fatalf("%s is not bundled", id)
@@ -66,7 +66,7 @@ func TestBarDeclaresItsPointCommandAndDefaults(t *testing.T) {
 	s := manifestSettings(t, bar)
 	want := map[string]any{
 		"edge": "top", "screens": []any{"all"}, "left": []any{}, "center": []any{"bar-clock"},
-		"right": []any{"bar-sound", "bar-battery"}, "focusScreen": "",
+		"right": []any{"bar-sound", "bar-battery", "notifications/bell"}, "focusScreen": "",
 	}
 	for k, def := range want {
 		if !reflect.DeepEqual(s[k]["default"], def) {
@@ -174,7 +174,7 @@ func TestItemSettingsMatchTheDataModel(t *testing.T) {
 func TestDefaultListsGiveTheDefaultBar(t *testing.T) {
 	mods := scanBundled(t)
 	var contribs []any
-	for _, id := range []string{"bar-clock", "bar-sound", "bar-battery"} {
+	for _, id := range []string{"bar-clock", "bar-sound", "bar-battery", "notifications"} {
 		for _, c := range mods[id].Contributions {
 			contribs = append(contribs, map[string]any{
 				"key": c.Key, "short": c.Short, "module": id, "item": c.ID, "name": c.Name,
@@ -191,8 +191,33 @@ func TestDefaultListsGiveTheDefaultBar(t *testing.T) {
 	if !reflect.DeepEqual(keysOf(res.Center), []string{"bar-clock/clock"}) {
 		t.Errorf("center = %v", keysOf(res.Center))
 	}
-	if !reflect.DeepEqual(keysOf(res.Right), []string{"bar-sound/sound", "bar-battery/battery"}) {
+	if !reflect.DeepEqual(keysOf(res.Right), []string{"bar-sound/sound", "bar-battery/battery", "notifications/bell"}) {
 		t.Errorf("right = %v", keysOf(res.Right))
+	}
+}
+
+func TestNotificationBellContribution(t *testing.T) {
+	module := scanBundled(t)["notifications"]
+	if !module.Valid || module.Manifest["api"] != "1.4" || !reflect.DeepEqual(module.Manifest["permissions"], []any{"contribute:bar"}) {
+		t.Fatalf("notifications manifest invalid: %+v", module)
+	}
+	if len(module.Contributions) != 1 || module.Contributions[0].Key != "notifications/bell" || module.Contributions[0].Short != "notifications" {
+		t.Fatalf("notification contribution = %+v", module.Contributions)
+	}
+	for _, state := range []string{"loaded", "disabled", "failed"} {
+		contribs := []any{map[string]any{"key": "notifications/bell", "short": "notifications", "module": "notifications", "item": "bell", "name": "Notifications", "moduleState": state, "enabled": state != "disabled", "reason": state, "target": map[string]any{"module": "bar", "point": "items"}}}
+		res := runItems(t, []any{}, []any{}, []any{"notifications"}, contribs)
+		if state == "loaded" {
+			if !reflect.DeepEqual(keysOf(res.Right), []string{"notifications/bell"}) || len(res.Warnings) != 0 {
+				t.Errorf("loaded bell: %+v", res)
+			}
+			explicit := runItems(t, []any{}, []any{}, []any{}, contribs)
+			if len(explicit.Right) != 0 || len(explicit.Warnings) != 0 {
+				t.Errorf("explicit empty list must stay empty: %+v", explicit)
+			}
+		} else if len(res.Right) != 0 || len(res.Warnings) == 0 {
+			t.Errorf("%s bell: %+v", state, res)
+		}
 	}
 }
 

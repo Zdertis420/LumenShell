@@ -66,7 +66,7 @@ Prism is a Spotlight-like search window. Bind `lumen modules call prism toggle` 
 
 ## Notifications
 
-Lumen shows themed desktop notifications with configurable placement and expiry. See [desktop notifications](docs/notifications.md) for settings and the optional keyboard binding.
+Lumen shows themed desktop notifications with configurable placement and expiry, a session-only notification center, a bar bell with unread count, and do not disturb with configurable critical bypass. See [desktop notifications](docs/notifications.md) for settings and optional keyboard bindings.
 
 ## Commands
 

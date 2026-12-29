@@ -1,6 +1,7 @@
 import QtQuick
 import Quickshell
 import Quickshell.Services.Notifications
+import "PopupPolicy.js" as Policy
 
 QtObject {
     id: root
@@ -8,18 +9,31 @@ QtObject {
     required property Notification notification
     required property int defaultTimeout
     required property string timerStyle
+    required property double sequence
+    readonly property double receivedAt: Date.now()
     readonly property bool critical: notification?.urgency === NotificationUrgency.Critical
     property bool presented: false
     property bool displayed: false
+    property bool suppressed: false
+    property bool replacementPending: false
+    property bool pendingClear: false
     property int timeoutMs: 0
     property int remainingMs: 0
-    signal closed()
+    signal closed(string outcome)
+    signal replaced(var snapshot)
+
+    function snapshot(): var {
+        return { sequence: sequence, receivedAt: receivedAt,
+                 source: notification?.appName || qsTr("Unknown application"),
+                 summary: notification?.summary ?? "", body: notification?.body ?? "",
+                 urgency: critical ? "critical" : notification?.urgency === NotificationUrgency.Low ? "low" : "normal" };
+    }
 
     function startTimeout(): void {
         expiry.stop();
         // Quickshell 0.3 assigns the D-Bus milliseconds to this property directly.
         const timeout = notification.expireTimeout;
-        const duration = timeout < 0 ? (critical ? 0 : defaultTimeout) : Math.round(timeout);
+        const duration = Policy.timeout(timeout, critical, defaultTimeout);
         clock.restartMs();
         timeoutMs = Math.max(0, duration);
         remainingMs = timeoutMs;
@@ -46,6 +60,8 @@ QtObject {
     }
 
     function present(): void {
+        if (suppressed)
+            return;
         if (presented && timeoutMs > 0 && timerStyle !== "none")
             updateRemaining();
         displayed = true;
@@ -56,14 +72,30 @@ QtObject {
     }
 
     function replace(): void {
-        if (displayed && notification)
-            Qt.callLater(root.restartIfTracked);
+        if (!replacementPending && notification) {
+            replacementPending = true;
+            Qt.callLater(root.flushReplacement);
+        }
     }
 
-    function restartIfTracked(): void {
-        if (!displayed || !notification?.tracked)
+    function flushReplacement(): void {
+        if (!replacementPending || !notification)
             return;
-        startTimeout();
+        replacementPending = false;
+        if ((displayed || suppressed) && notification.tracked)
+            startTimeout();
+        replaced(snapshot());
+    }
+
+    function suppress(): void {
+        if (suppressed)
+            return;
+        suppressed = true;
+        displayed = false;
+        if (!presented && notification) {
+            presented = true;
+            startTimeout();
+        }
     }
 
     property Timer expiryTimer: Timer {
@@ -78,11 +110,14 @@ QtObject {
     property Connections notificationEvents: Connections {
         target: root.notification
 
-        function onClosed() {
+        function onClosed(reason) {
+            root.flushReplacement();
             expiry.stop();
+            root.displayed = false;
             root.timeoutMs = 0;
             root.remainingMs = 0;
-            root.closed();
+            root.closed(reason === NotificationCloseReason.Expired ? "expired" : reason === NotificationCloseReason.Dismissed ? "dismissed" : "withdrawn");
+            root.notification = null;
         }
 
         function onAppNameChanged() {

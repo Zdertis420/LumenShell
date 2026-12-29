@@ -745,6 +745,15 @@ func (c *controller) modulesShow(id string) *failure {
 		return fmt.Sprintf("%s: %s (fallback: %v)", str(m, "key"), str(m, "problem"), m["fallback"])
 	})
 	printInterface11(d)
+	if _, exists := d["notificationServiceState"]; exists {
+		state := str(d, "notificationServiceState")
+		switch state {
+		case "available", "unavailable":
+		default:
+			state = "unknown"
+		}
+		fmt.Printf("notification service: %s\n", state)
+	}
 	runtime, _ := d["runtimeErrors"].(float64)
 	fmt.Printf("runtime errors: %d\n", int(runtime))
 	if last := str(d, "lastError"); last != "" {

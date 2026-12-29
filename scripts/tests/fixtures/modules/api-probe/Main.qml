@@ -11,10 +11,19 @@ Scope {
     readonly property var settingValues: api.settings.values
     readonly property var settingErrors: api.settings.errors
 
+    QtObject {
+        id: sharedState
+        readonly property int probeValue: 14
+    }
+
     onSettingValuesChanged: api.log.info("probe settings changed greeting=" + settingValues.greeting + " size=" + settingValues.size)
     onSettingErrorsChanged: api.log.info("probe setting errors " + settingErrors.map((e) => e.key + ":" + e.problem).join(";"))
 
     Component.onCompleted: {
+        if (api.shared !== undefined) {
+            api.log.info("probe shared initially null " + (api.shared === null));
+            api.shared = sharedState;
+        }
         api.log.info("probe id " + api.id + " apiVersion " + api.apiVersion);
         api.log.info("probe theme background " + api.theme.background);
         api.log.info("probe style spacing.md " + api.style.spacing.md);

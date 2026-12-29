@@ -1,4 +1,10 @@
-# Module interface reference (version 1.3)
+# Module interface reference (version 1.4)
+
+Interface 1.4 adds `api.shared`, a nullable QML object the owning module can initialize in its entry file. Its contributions receive the same API object and observe live changes to the facade. The registry destroys contributions before clearing the reference and unloading the module. Shared state stays in that module and is never serialized or returned by the module list.
+
+The optional `notificationServiceState` field on the notifications record in `api.modules.list` and controller output reports native service availability (`unknown`, `available`, `unavailable`). The registry's module lifecycle state remains independent. Interfaces 1.0–1.3 remain compatible. See the [1.4 contract](../specs/008-notification-center/contracts/module-api-1.4.md).
+
+`api.modules.focusedOutput(callback)` asynchronously returns the focused output name, or an empty string when unavailable, via the existing Go modules helper protocol 1. This local compositor query returns only the output name and is cancelled on module unload.
 
 Everything a module is meant to use. The bundled modules use exactly this and nothing more; a test checks it (`scripts/tests/module_api_usage_test.go`). The formal contract is `specs/002-modules/contracts/module-api.md`; the manifest is described in `specs/002-modules/contracts/module-manifest.md`. For a walkthrough, read [writing-a-module.md](writing-a-module.md).
 
@@ -26,7 +32,7 @@ When the module is unloaded (disabled, reloaded, or on shutdown), this object an
 | Member | Needs permission | Description |
 |--------|------------------|-------------|
 | `api.id`, `api.name`, `api.version` | none | From the manifest |
-| `api.apiVersion` | none | The interface version Lumen provides, `"1.3"` |
+| `api.apiVersion` | none | The interface version Lumen provides, `"1.4"` |
 | `api.theme` | none | The 16 color roles (`primary`, `onPrimary`, `surface`, ...), plus `mode`, `paletteId`, `status`, `reason`. Colors follow theme changes live; bind to them, never copy hex values |
 | `api.style` | none | Design tokens: `spacing`, `radius`, `font`, `motion`, `border` (`api.style.border.thin` is the hairline of outlines and focus rings) |
 | `api.log` | none | `debug(msg, fields)`, `info`, `warn`, `error`. Entries carry the source `module:<id>` |
@@ -146,7 +152,7 @@ What to do:
 
 The interface did not change in Feature VI (the Prism modes). Prism's own source slot gained `setMessage`, a `keepSelection` argument of `setRows` and row `marks` (Prism 1.1.0), and then `setText` and the `completeRequested` signal for Tab completion (Prism 1.2.0), all documented in [prism.md](prism.md#sources); they are Prism's, not members of `api`.
 
-No migrations: version 1.3 only raised a limit: a module may declare up to 128 settings (it was 64). A module that declares more than 64 settings must declare `"api": "1.3"`; a 1.2 shell refuses it with the required and available versions. The Prism search window ([prism.md](prism.md)) is the first module that needs it, and takes its rows from other modules through its own extension point, `prism/sources`, with no new `api` member.
+Version 1.3 raised the settings limit from 64 to 128. A module that declares more than 64 settings must declare API 1.3 or later; a 1.2 shell refuses a newer manifest with the required and available versions. The Prism search window ([prism.md](prism.md)) is the first module that needs it, and takes its rows from other modules through its own extension point, `prism/sources`. Interface 1.4 retains the 128-setting limit and adds module-local shared state, output selection and bar slot facts.
 
 No migrations: version 1.2 only added things (the unset default `"default": null`, and new members of the bar's slot: `vertical`, `maxLength`, `font`, `itemPadding`, `itemRadius`, `textRole` and `focusRole`, documented in [bar.md](bar.md)), so it is additive and no module needs to change. A module that reads one of them declares `"api": "1.2"`; a 1.1 shell refuses it with the required and available versions.
 

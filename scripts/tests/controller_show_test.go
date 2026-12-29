@@ -94,6 +94,26 @@ func TestShowOfOlderRepliesStillPrintsAsBefore(t *testing.T) {
 	}
 }
 
+func TestShowNotificationServiceState(t *testing.T) {
+	for _, state := range []string{"unknown", "available", "unavailable", "invalid"} {
+		t.Run(state, func(t *testing.T) {
+			body := strings.TrimSuffix(detailJSON("notifications", "loaded", ""), "}") + `,"notificationServiceState":"` + state + `"}`
+			_, env := modulesEnv(t, map[string]string{"notifications": body})
+			r, _ := lumen(env, "modules", "show", "notifications")
+			if r.code != 0 {
+				t.Fatalf("exit %d stderr %q", r.code, r.stderr)
+			}
+			want := state
+			if state == "invalid" {
+				want = "unknown"
+			}
+			if !strings.Contains(r.stdout, "notification service: "+want) {
+				t.Errorf("missing safe service state %q: %s", want, r.stdout)
+			}
+		})
+	}
+}
+
 func TestListPrintsContributionNotes(t *testing.T) {
 	_, env := modulesEnv(t, nil, "FAKE_QS_MODULES_LIST="+strings.ReplaceAll(listWithNotesJSON, "\n", ""))
 	r, _ := lumen(env, "modules", "list")

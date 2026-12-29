@@ -87,12 +87,12 @@ func decodeJSON(b []byte) (any, error) {
 
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Fprintln(os.Stderr, "usage: modules scan|schema|items")
+		fmt.Fprintln(os.Stderr, "usage: modules scan|schema|items|focused-output")
 		os.Exit(2)
 	}
 	cmd := os.Args[1]
-	if cmd != "scan" && cmd != "schema" && cmd != "items" {
-		fmt.Fprintf(os.Stderr, "unknown subcommand %q; use scan, schema or items\n", cmd)
+	if cmd != "scan" && cmd != "schema" && cmd != "items" && cmd != "focused-output" {
+		fmt.Fprintf(os.Stderr, "unknown subcommand %q; use scan, schema, items or focused-output\n", cmd)
 		os.Exit(2)
 	}
 
@@ -119,5 +119,7 @@ func main() {
 		runSchema(in)
 	case "items":
 		runItems(in)
+	case "focused-output":
+		runFocusedOutput()
 	}
 }

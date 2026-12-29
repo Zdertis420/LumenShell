@@ -49,6 +49,24 @@ func TestInterface13IsRefusedByOlderRules(t *testing.T) {
 	}
 }
 
+func TestInterface14Compatibility(t *testing.T) {
+	user := t.TempDir()
+	for minor := 0; minor <= 4; minor++ {
+		id := fmt.Sprintf("api%d", minor)
+		writeModule(t, user, id, fmt.Sprintf(`{"id":"%s","name":"m","version":"1.0.0","api":"1.%d"}`, id, minor))
+	}
+	current := byID(scanWithAPI(t, "", user, "1.4"))
+	for minor := 0; minor <= 4; minor++ {
+		id := fmt.Sprintf("api%d", minor)
+		if !current[id].Valid {
+			t.Errorf("%s must load on 1.4: %+v", id, current[id].Errors)
+		}
+	}
+	if older := byID(scanWithAPI(t, "", user, "1.3")); older["api4"].Valid {
+		t.Error("1.4 manifest loaded on 1.3")
+	}
+}
+
 // The manifest schema file and the program agree on the limit.
 func TestSettingsLimitAgreesWithTheSchemaFile(t *testing.T) {
 	b, err := os.ReadFile(filepath.Join(dataDir(), "schema", "module.schema.json"))

@@ -15,7 +15,7 @@
     "screens": {"type": "stringlist", "default": ["all"], "description": "Output names the bar appears on; all means every screen"},
     "left": {"type": "stringlist", "default": [], "description": "Item names in the left place, in order"},
     "center": {"type": "stringlist", "default": ["bar-clock"], "description": "Item names in the center place, in order"},
-    "right": {"type": "stringlist", "default": ["bar-sound", "bar-battery"], "description": "Item names in the right place, in order"},
+    "right": {"type": "stringlist", "default": ["bar-sound", "bar-battery", "notifications/bell"], "description": "Item names in the right place, in order"},
     "focusScreen": {"type": "string", "default": "", "maxLength": 64, "description": "Output name that receives keyboard focus from the focus command; empty means the first bar"},
     "style": {"type": "string", "default": "solid", "enum": ["solid", "islands", "frame"], "description": "How the bar is drawn: one strip, three separate islands, or a frame around the screen"},
     "thickness": {"type": "integer", "default": null, "min": 16, "max": 256, "description": "Size of the bar across its direction; unset follows the font size"},

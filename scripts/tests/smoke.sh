@@ -19,6 +19,7 @@
 #                                               --cpu-minutes M, also the idle CPU in each of the three styles)
 #
 # Needs a niri session (a Wayland display), Quickshell, and built binaries (make build).
+# --section 20h --notification-baseline-cpu P performs the isolated resource acceptance.
 # It uses a temporary config file, so your own configuration is never touched.
 
 set -u
@@ -31,9 +32,11 @@ CYCLES=0
 BAR_CYCLES=0
 STYLE_CYCLES=0
 CPU_SECONDS=0
+NOTIFICATION_BASELINE_CPU=""
+NOTIFICATION_HEALTH_SERIES="all"
 VERBOSE=0
 SECTIONS=""
-ALL_SECTIONS="1 2 3 4 5 6 6b 7 7c 10 11 12 13 14 16 17 18 19"
+ALL_SECTIONS="1 2 3 4 5 6 6b 7 7c 10 11 12 13 14 16 17 18 19 20"
 PRISM_CYCLES=0
 MODFIX=$FIXTURES/modules
 while [ $# -gt 0 ]; do
@@ -70,13 +73,21 @@ while [ $# -gt 0 ]; do
 		CPU_SECONDS=${2:-30}
 		shift 2
 		;;
+	--notification-baseline-cpu)
+		NOTIFICATION_BASELINE_CPU=${2:-}
+		shift 2
+		;;
+	--notification-health-series)
+		NOTIFICATION_HEALTH_SERIES=${2:-all}
+		shift 2
+		;;
 	--section)
 		SECTIONS=${2:-}
 		shift 2
 		;;
 	--list)
 		echo "sections: $ALL_SECTIONS"
-		echo "resource checks (need their options): 8 (--modules-cycles), 15 (--bar-cycles), 15c (--style-cycles), 15b (--cpu-minutes or --cpu-seconds), 9 (--reload), 18c (--prism-cycles)"
+		echo "resource checks (need their options): 8 (--modules-cycles), 15 (--bar-cycles), 15c (--style-cycles), 15b (--cpu-minutes or --cpu-seconds), 9 (--reload), 18c (--prism-cycles), 20h (--notification-baseline-cpu)"
 		exit 0
 		;;
 	*)
@@ -88,7 +99,7 @@ done
 
 # --section LIST: run only these sections (comma separated ids, as in --list).
 for id in ${SECTIONS//,/ }; do
-	case " $ALL_SECTIONS 8 15 15c 15b 9 18c " in
+	case " $ALL_SECTIONS 8 15 15c 15b 9 18c 20h " in
 	*" $id "*) ;;
 	*)
 		echo "unknown section: $id (see --list)"
@@ -108,7 +119,7 @@ for bin in "$LUMEN" "$ROOT/scripts/bin/config" "$ROOT/scripts/bin/palette"; do
 		exit 1
 	fi
 done
-if pgrep -f "qs -p $ROOT" >/dev/null; then
+if [ "$SECTIONS" != "20" ] && [ "$SECTIONS" != "20h" ] && pgrep -f "qs -p $ROOT" >/dev/null; then
 	echo "a Lumen shell is already running; stop it before running the smoke test"
 	exit 1
 fi
@@ -124,6 +135,9 @@ FAILED_AT_START=0
 # The shell's log of a section that had a failed check is kept here (the rest is thrown away), and
 # the metrics of this run are kept next to it to be compared with the next run.
 STATE=${XDG_STATE_HOME:-$HOME/.local/state}/lumen-smoke
+if [ "$SECTIONS" = "20" ] || [ "$SECTIONS" = "20h" ]; then
+	STATE=$TMP/smoke-state
+fi
 LOGDIR=$STATE/logs
 rm -rf "$LOGDIR"
 mkdir -p "$LOGDIR"
@@ -420,7 +434,7 @@ if start_shell LUMEN_USER_MODULES_DIR="$UM2"; then
 	wait_log 'probe run state' 4 || true
 	wait_log 'denied done' 4 || true
 	for pattern in \
-		'probe id api-probe apiVersion 1.3' \
+		'probe id api-probe apiVersion 1.4' \
 		'probe theme background #' \
 		'probe style spacing.md 12' \
 		'probe settings.greeting hi' \
@@ -542,7 +556,7 @@ if start_shell LUMEN_USER_MODULES_DIR="$UM5"; then
 
 	check "bad JSON is reported with a dir: id" grep -q 'module:dir:err-bad-json","msg":"invalid: .*JSON' "$TMP/shell.log"
 	check "missing main file is reported with the module id" grep -q 'module:err-missing-main","msg":"invalid: main' "$TMP/shell.log"
-	check "newer interface is reported with both versions" grep -q 'module:err-newer-minor","msg":"invalid: api: requires interface 1.9, Lumen provides 1.3' "$TMP/shell.log"
+	check "newer interface is reported with both versions" grep -q 'module:err-newer-minor","msg":"invalid: api: requires interface 1.9, Lumen provides 1.4' "$TMP/shell.log"
 	check "duplicate id is reported with both directories" bash -c "grep 'invalid: id: duplicate' '$TMP/shell.log' | grep -q 'dup-a' "
 	check "odd directory name is shown as dir:bad_name_" grep -q 'module:dir:bad_name_' "$TMP/shell.log"
 	check "QML syntax error is reported with the module id" grep -q 'module:qml-syntax-error","msg":"failed: ' "$TMP/shell.log"
@@ -1716,7 +1730,8 @@ search_missing_helper
 
 # The sections run in this order (the ids of --list); the resource checks below follow.
 for id in $ALL_SECTIONS; do
-	if section_selected "$id"; then "section_$id"; fi
+	# Section 20 runs independently on a private session bus below.
+	if [ "$id" != "20" ] && section_selected "$id"; then "section_$id"; fi
 done
 
 # ---- 8. Module load/unload memory check ----
@@ -1940,6 +1955,496 @@ if [ "$RELOADS" -gt 0 ] && section_selected 9; then
 		bad "shell did not start for the reload test"
 	fi
 	stop_shell
+fi
+
+# ---- 20. Native notifications on a private session bus ----
+if section_selected 20; then
+	echo "20. Notification center"
+	if dbus-run-session -- python3 - "$ROOT" "$TMP" <<'PY'
+import json
+import os
+from pathlib import Path
+import shutil
+import signal
+import struct
+import subprocess
+import sys
+import tempfile
+import time
+import uuid
+import zlib
+
+from gi.repository import Gio, GLib
+
+root, scratch = map(Path, sys.argv[1:])
+bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+name = "org.freedesktop.Notifications"
+interface = name
+closed = []
+bus.signal_subscribe(name, interface, "NotificationClosed", "/org/freedesktop/Notifications",
+                     None, Gio.DBusSignalFlags.NONE,
+                     lambda connection, sender, path, iface, signal, args: closed.append(args.unpack()))
+
+
+def call(destination, path, iface, method, parameters, result_type=None):
+    return bus.call_sync(destination, path, iface, method, parameters,
+                         GLib.VariantType.new(result_type) if result_type else None,
+                         Gio.DBusCallFlags.NO_AUTO_START, 5000, None)
+
+
+def has_owner():
+    return call("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus",
+                "NameHasOwner", GLib.Variant("(s)", (name,)), "(b)").unpack()[0]
+
+
+def wait_for(predicate, seconds=10):
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
+        while GLib.MainContext.default().pending():
+            GLib.MainContext.default().iteration(False)
+        if predicate():
+            return True
+        time.sleep(0.02)
+    return False
+
+
+with tempfile.TemporaryDirectory(prefix="notifications-", dir=scratch) as directory:
+    private = Path(directory)
+    tree = private / "shell"
+    tree.mkdir()
+    for folder in ("modules", "singletons", "data"):
+        shutil.copytree(root / folder, tree / folder)
+    shutil.copy2(root / "shell.qml", tree / "shell.qml")
+    (tree / "scripts").mkdir()
+    shutil.copytree(root / "scripts/bin", tree / "scripts/bin")
+    owner = tree / "modules/notifications/Main.qml"
+    source = owner.read_text()
+    probe_qml = '''
+    IpcHandler {
+        target: "notification-test"
+        function clearOne(sequence: string): void { root.clearSequence(Number(sequence)); }
+        function clearAll(): void { root.clearAll(); }
+        function toggleDnd(): void { root.toggleDnd(); }
+    }
+    Timer {
+        interval: 50
+        running: true
+        repeat: true
+        onTriggered: {
+            let ordered = true;
+            for (let i = 1; i < history.entries.count; i++)
+                ordered = ordered && history.entries.get(i - 1).sequence > history.entries.get(i).sequence;
+            let replacements = 0;
+            for (let i = 0; i < history.entries.count; i++)
+                if (history.entries.get(i).summary === "Replacement fixture" && history.entries.get(i).body === "<literal>") replacements++;
+            const center = centerLoader.item;
+            const rect = center?.geometry;
+            const colors = center?.centerLook.resolved;
+            const contrast = colors ? Math.min(TestAppearance.minimumContrast(colors.surface.foreground, colors.surface.background),
+                TestAppearance.minimumContrast(colors.mutedSurface, colors.surface.background),
+                TestAppearance.minimumContrast(colors.row.foreground, colors.row.background),
+                TestAppearance.minimumContrast(colors.mutedRow, colors.row.background),
+                TestAppearance.minimumContrast(colors.action.foreground, colors.action.background)) : 0;
+            console.log("HISTORY_TEST " + JSON.stringify({count: history.entries.count,
+                unread: history.unreadCount, closed: history.closedCount, active: root.active.length,
+                shown: root.shown.length, suppressed: root.active.filter(item => item.suppressed).length,
+                ordered: ordered, replacements: replacements, dnd: root.settings.doNotDisturb, newest: history.entries.count ? history.entries.get(0).sequence : 0,
+                screen: center?.screen?.name ?? "", anchor: center?.settings.centerAnchor ?? "", backdrop: backdropLoader.active,
+                contrast: contrast, palette: root.api.theme.paletteId, mode: root.api.theme.mode,
+                fit: !!rect && rect.x >= 0 && rect.y >= 0 && rect.x + rect.width <= center.width && rect.y + rect.height <= center.height}));
+        }
+    }
+    '''
+    owner.write_text(source.replace("import Quickshell\n", "import Quickshell\nimport Quickshell.Io\nimport \"Appearance.js\" as TestAppearance\n", 1)
+                     .replace("required property var api", "required property var api\n" + probe_qml, 1))
+    bell = tree / "modules/notifications/Bell.qml"
+    bell.write_text(bell.read_text().replace("import QtQuick\n", "import QtQuick\nimport Quickshell.Io\nimport \"Appearance.js\" as TestAppearance\n", 1)
+                    .replace("required property var api", '''required property var api
+    IpcHandler {
+        target: "test-bell-" + root.slot.screenName
+        function toggle(): string { return root.shared.toggleFromBell(root.slot); }
+        function facts(): string { return JSON.stringify({unread: root.unread, state: root.shared.serviceState, dnd: root.shared.doNotDisturb,
+            contrast: Math.min(TestAppearance.minimumContrast(look.foreground, look.background), TestAppearance.minimumContrast(look.badgeForeground, look.badgeBackground))}); }
+    }
+    ''', 1))
+    modules = private / "modules"
+    shutil.copytree(root / "scripts/tests/fixtures/modules/api-probe", modules / "api-probe")
+    probe_manifest = modules / "api-probe/module.json"
+    probe = json.loads(probe_manifest.read_text())
+    probe["api"] = "1.4"
+    probe["permissions"].append("contribute:bar")
+    probe["contributions"] = [{"id": "probe", "name": "API probe", "target": {"module": "bar", "point": "items"}, "file": "Item.qml"}]
+    probe_manifest.write_text(json.dumps(probe))
+    config = private / "config.json"
+    config.write_text(json.dumps({"log": {"level": "debug"},
+                                  "theme": {"source": "wallpaper", "wallpaper": str(private / "missing-wallpaper.png")},
+                                  "modules": {"test-surface": {"enabled": False},
+                                              "api-probe": {"enabled": True},
+                                              "bar": {"left": ["api-probe"]}}}))
+    environment = dict(os.environ, LUMEN_CONFIG_FILE=str(config),
+                       LUMEN_USER_MODULES_DIR=str(private / "modules"),
+                       XDG_CONFIG_HOME=str(private / "config"),
+                       XDG_STATE_HOME=str(private / "state"),
+                       XDG_CACHE_HOME=str(private / "cache"))
+    dbus_path = "/org/freedesktop/DBus"
+    dbus_name = "org.freedesktop.DBus"
+    assert call(dbus_name, dbus_path, dbus_name, "RequestName", GLib.Variant("(su)", (name, 4)), "(u)").unpack()[0] == 1
+    with (private / "shell.log").open("w") as log:
+        shell = subprocess.Popen(["qs", "-p", str(tree), "--no-color"],
+                                 env=environment, stdout=log, stderr=subprocess.STDOUT)
+        try:
+            def ipc(method, *args, target="lumen"):
+                result = subprocess.run(["qs", "ipc", "--pid", str(shell.pid), "call", target, method, *args],
+                                        env=environment, capture_output=True, timeout=5)
+                return result.stdout.decode().strip() if result.returncode == 0 else ""
+
+            def status(expected):
+                try:
+                    detail = json.loads(ipc("moduleShow", "notifications"))
+                    return detail.get("state") == "loaded" and detail.get("notificationServiceState") == expected
+                except (ValueError, AttributeError):
+                    return False
+
+            assert wait_for(lambda: status("unavailable")), ("native contention status was not observed", {k: json.loads(ipc("moduleShow", "notifications")).get(k) for k in ("state", "lastError", "notificationServiceState")})
+            assert call(dbus_name, dbus_path, dbus_name, "GetNameOwner", GLib.Variant("(s)", (name,)), "(s)").unpack()[0] == bus.get_unique_name()
+            call(dbus_name, dbus_path, dbus_name, "ReleaseName", GLib.Variant("(s)", (name,)), "(u)")
+            assert wait_for(lambda: status("available")), "native recovery status was not observed"
+            assert has_owner(), "native service unavailable after release"
+            print("Native contention and recovery observed")
+            children = Path(f"/proc/{shell.pid}/task/{shell.pid}/children").read_text().split()
+            followers = []
+            for child in children:
+                try:
+                    arguments = Path(f"/proc/{child}/cmdline").read_bytes().split(b"\0")
+                except FileNotFoundError:
+                    continue
+                if b"log" in arguments and b"--follow" in arguments and str(shell.pid).encode() in arguments:
+                    followers.append(int(child))
+            assert len(followers) == 1, "expected one PID-targeted log follower"
+            os.kill(followers[0], signal.SIGTERM)
+            assert wait_for(lambda: status("unknown"), 2), "follower loss should set unknown"
+            recovered = wait_for(lambda: status("available"))
+            if not recovered:
+                snapshot = subprocess.run(["qs", "log", "--pid", str(shell.pid), "--no-color", "--tail", "64", "--rules",
+                                           "*=false;quickshell.service.notifications.info=true;quickshell.service.notifications.warning=true"],
+                                          env=environment, capture_output=True, timeout=5)
+                print("Snapshot diagnostic: exit", snapshot.returncode, "lines", len(snapshot.stdout.splitlines()),
+                      "registration matches", snapshot.stdout.count(b"Registered notification server with dbus."))
+            assert recovered, "category-only snapshot did not restore availability"
+            print("Follower loss and snapshot recovery observed")
+            assert wait_for(lambda: "probe shared initially null true" in (private / "shell.log").read_text())
+            assert wait_for(lambda: "probe shared and slot facts ready" in (private / "shell.log").read_text())
+            def send(timeout, replace=0, summary="Smoke fixture", body="", urgency=1):
+                return call(name, "/org/freedesktop/Notifications", interface, "Notify",
+                            GLib.Variant("(susssasa{sv}i)", ("Lumen smoke", replace, "", summary, body,
+                                                            [], {"urgency": GLib.Variant("y", urgency)}, timeout)), "(u)").unpack()[0]
+
+            expired = send(300)
+            assert wait_for(lambda: (expired, 1) in closed), "missing native expiry"
+            persistent = send(0)
+            call(name, "/org/freedesktop/Notifications", interface, "CloseNotification",
+                 GLib.Variant("(u)", (persistent,)))
+            assert wait_for(lambda: (persistent, 3) in closed), "missing native sender withdrawal"
+            assert closed.count((expired, 1)) == 1 and closed.count((persistent, 3)) == 1
+            print("Native expiry and withdrawal observed once")
+
+            def history_state():
+                rows = (private / "shell.log").read_text().splitlines()
+                for line in reversed(rows):
+                    if "HISTORY_TEST " in line:
+                        return json.loads(line.split("HISTORY_TEST ", 1)[1])
+                return {}
+
+            assert wait_for(lambda: history_state().get("count") == 1)
+            for _ in range(15):
+                send(300)
+            active_ids = [send(0) for _ in range(5)]
+            started = time.monotonic()
+            assert wait_for(lambda: history_state().get("count") == 21, 1), "history ingestion exceeded one second"
+            print("20 arrivals observed in", round((time.monotonic() - started) * 1000), "ms")
+            assert history_state()["ordered"]
+            assert wait_for(lambda: history_state().get("closed") == 16), "timed history was not retained"
+            for identifier in active_ids:
+                assert send(0, identifier, "Replacement fixture", "<literal>") == identifier
+            assert wait_for(lambda: history_state().get("replacements") == 5 and history_state().get("count") == 21)
+            assert send(0, active_ids[0], "Replacement fixture", "<literal>") == active_ids[0]
+            assert history_state()["ordered"] and history_state()["count"] == 21
+            assert json.loads(ipc("moduleCall", "notifications", "toggle-center"))["result"] == "opened"
+            assert wait_for(lambda: history_state().get("unread") == 0 and history_state().get("suppressed") == 5 and history_state().get("shown") == 0, 1)
+            send(0)
+            assert wait_for(lambda: history_state().get("count") == 22 and history_state().get("unread") == 0 and history_state().get("shown") == 0)
+            while_open = [send(300) for _ in range(10)] + [send(300, urgency=2) for _ in range(5)]
+            assert wait_for(lambda: all((identifier, 1) in closed for identifier in while_open) and history_state().get("shown") == 0 and history_state().get("unread") == 0)
+            assert json.loads(ipc("moduleCall", "notifications", "toggle-center"))["result"] == "closed"
+            assert wait_for(lambda: history_state().get("suppressed") == 6 and history_state().get("shown") == 0)
+            send(0)
+            assert wait_for(lambda: history_state().get("unread") == 1 and history_state().get("shown") == 1)
+            print("Read transitions, expiry retention, suppression and no replay observed")
+            assert json.loads(ipc("moduleCall", "notifications", "toggle-center"))["result"] == "opened"
+            for _ in range(3):
+                send(0)
+            before = len(closed)
+            for index in range(150):
+                send(100, summary=f"Fixture {index}", body="<literal>" * 100)
+            assert wait_for(lambda: len(closed) >= before + 150 and history_state().get("closed") == 100
+                            and history_state().get("active") == 10 and history_state().get("count") == 110), (len(closed) - before, history_state(), {k: json.loads(ipc("moduleShow", "notifications")).get(k) for k in ("state", "lastError")})
+            current_config = json.loads(config.read_text())
+            current_config["modules"]["notifications"] = {"historyLimit": 10}
+            config.write_text(json.dumps(current_config))
+            assert wait_for(lambda: history_state().get("closed") == 10 and history_state().get("count") == 20, 1)
+            current_config["modules"]["notifications"]["historyLimit"] = 1
+            config.write_text(json.dumps(current_config))
+            assert wait_for(lambda: history_state().get("closed") == 1 and history_state().get("count") == 11, 1)
+            assert history_state()["ordered"] and history_state()["shown"] == 0
+            print("150 expiry outcomes, closed limit 100/10/1, all active entries retained")
+            unknown = send(0, 4294967294, "Unknown replacement fixture")
+            assert wait_for(lambda: history_state().get("active") == 11)
+            call(name, "/org/freedesktop/Notifications", interface, "CloseNotification", GLib.Variant("(u)", (unknown,)))
+            assert wait_for(lambda: history_state().get("active") == 10 and history_state().get("count") == 11)
+            assert json.loads(ipc("moduleCall", "notifications", "toggle-center"))["result"] == "closed"
+            timed_start = time.monotonic()
+            timed = send(1200)
+            assert wait_for(lambda: history_state().get("shown") == 1)
+            time.sleep(0.5)
+            assert json.loads(ipc("moduleCall", "notifications", "toggle-center"))["result"] == "opened"
+            assert wait_for(lambda: (timed, 1) in closed, 0.9), ("started deadline was extended by suppression", history_state(), {k: json.loads(ipc("moduleShow", "notifications")).get(k) for k in ("state", "lastError")})
+            print("Started native deadline preserved in", round((time.monotonic() - timed_start) * 1000), "ms")
+            for _ in range(247):
+                send(0)
+            assert wait_for(lambda: history_state().get("active") == 256 and history_state().get("count") == 257)
+            assert "Notification capacity reached" in (private / "shell.log").read_text()
+            ipc("moduleReload", "notifications")
+            assert wait_for(lambda: history_state().get("count") == 0 and history_state().get("active") == 0)
+            print("Native active cap and owner reload observed")
+            assert wait_for(lambda: (private / "shell.log").read_text().count("created item notifications/bell on ") >= 2)
+            assert json.loads(ipc("moduleCall", "notifications", "toggle-center"))["result"] == "opened"
+            ids = [send(0) for _ in range(20)]
+            assert wait_for(lambda: history_state().get("count") == 20)
+            ipc("clearOne", str(history_state()["newest"]), target="notification-test")
+            assert wait_for(lambda: (ids[-1], 2) in closed and history_state().get("count") == 19)
+            ipc("clearAll", target="notification-test")
+            assert wait_for(lambda: all((identifier, 2) in closed for identifier in ids) and history_state().get("count") == 0)
+            assert all(closed.count((identifier, 2)) == 1 for identifier in ids)
+            archived = send(100)
+            assert wait_for(lambda: (archived, 1) in closed and history_state().get("closed") == 1)
+            before = len(closed)
+            ipc("clearAll", target="notification-test")
+            assert wait_for(lambda: history_state().get("count") == 0)
+            assert len(closed) == before
+            print("20 native dismissals exactly once; archived clear emitted no close")
+            ipc("moduleDisable", "bar")
+            assert wait_for(lambda: json.loads(ipc("moduleShow", "bar")).get("state") == "disabled")
+            assert json.loads(ipc("moduleCall", "notifications", "toggle-center"))["result"] == "closed"
+            assert json.loads(ipc("moduleCall", "notifications", "toggle-center"))["result"] == "opened"
+            ipc("moduleEnable", "bar")
+            assert wait_for(lambda: json.loads(ipc("moduleShow", "bar")).get("state") == "loaded")
+            ipc("moduleDisable", "notifications")
+            assert wait_for(lambda: json.loads(ipc("moduleShow", "notifications")).get("state") == "disabled")
+            assert json.loads(ipc("moduleShow", "bar")).get("state") == "loaded"
+            ipc("moduleEnable", "notifications")
+            assert wait_for(lambda: status("available"))
+            print("Independent center access with disabled bar and notification-owner recovery observed")
+            normal = [send(0) for _ in range(5)]
+            assert wait_for(lambda: history_state().get("shown") == 3 and history_state().get("active") == 5)
+            ipc("toggleDnd", target="notification-test")
+            assert wait_for(lambda: history_state().get("dnd") is True and history_state().get("suppressed") == 5 and history_state().get("shown") == 0)
+            assert json.loads(config.read_text())["modules"]["notifications"]["doNotDisturb"] is True
+            for _ in range(20):
+                send(0)
+            critical = [send(0, urgency=2) for _ in range(5)]
+            assert wait_for(lambda: history_state().get("suppressed") == 25 and history_state().get("shown") == 3)
+            current_config = json.loads(config.read_text())
+            current_config["modules"]["notifications"]["allowCriticalDuringDnd"] = False
+            config.write_text(json.dumps(current_config))
+            assert wait_for(lambda: history_state().get("suppressed") == 30 and history_state().get("shown") == 0, 1)
+            for _ in range(5):
+                send(0, urgency=2)
+            assert wait_for(lambda: history_state().get("suppressed") == 35 and history_state().get("shown") == 0)
+            timed = send(300)
+            assert wait_for(lambda: (timed, 1) in closed)
+            assert send(0, normal[0], "Replacement fixture", urgency=2) == normal[0]
+            ipc("toggleDnd", target="notification-test")
+            assert wait_for(lambda: history_state().get("dnd") is False and history_state().get("shown") == 0)
+            assert "doNotDisturb" not in json.loads(config.read_text())["modules"]["notifications"]
+            for _ in range(10):
+                send(0)
+            assert wait_for(lambda: history_state().get("shown") == 3 and history_state().get("suppressed") == 35)
+            ipc("clearAll", target="notification-test")
+            assert wait_for(lambda: history_state().get("count") == 0)
+            ipc("toggleDnd", target="notification-test")
+            assert wait_for(lambda: history_state().get("dnd") is True)
+            ipc("moduleReload", "notifications")
+            assert wait_for(lambda: status("available") and history_state().get("count") == 0 and history_state().get("dnd") is True)
+            print("DND policy, critical bypass, sticky suppression and override persistence observed")
+            outputs = json.loads(subprocess.check_output(["niri", "msg", "--json", "outputs"]))
+            focused_output = json.loads(subprocess.check_output(["niri", "msg", "--json", "focused-output"]))
+            expected_focus = focused_output["name"] if focused_output else next(iter(outputs))
+            assert json.loads(ipc("moduleCall", "notifications", "toggle-center"))["result"] == "opened"
+            assert wait_for(lambda: history_state().get("screen") == expected_focus), "command did not select focused display"
+            assert wait_for(lambda: history_state().get("backdrop") and history_state().get("contrast", 0) >= 4.5)
+            layers = json.loads(subprocess.check_output(["niri", "msg", "--json", "layers"]))
+            center_layers = [layer for layer in layers if layer["namespace"] == "lumen-notification-center"]
+            backdrop_layers = [layer for layer in layers if layer["namespace"] == "lumen-notification-backdrop"]
+            assert len(center_layers) == len(backdrop_layers) == 1 and center_layers[0]["output"] == backdrop_layers[0]["output"] == expected_focus
+            assert center_layers[0]["layer"] == "Overlay" and backdrop_layers[0]["layer"] == "Top" and backdrop_layers[0]["keyboard_interactivity"] == "None"
+            for anchor in ("top-left", "top-center", "top-right", "left-center", "right-center", "bottom-left", "bottom-center", "bottom-right"):
+                current_config = json.loads(config.read_text())
+                current_config["modules"]["notifications"]["centerAnchor"] = anchor
+                config.write_text(json.dumps(current_config))
+                assert wait_for(lambda: history_state().get("anchor") == anchor and history_state().get("fit"), 1)
+            current_config["modules"]["notifications"].update(centerAnchor="auto", centerCloseOnOutside=False)
+            config.write_text(json.dumps(current_config))
+            assert wait_for(lambda: not history_state().get("backdrop") and history_state().get("anchor") == "auto")
+            assert wait_for(lambda: not any(layer["namespace"] == "lumen-notification-backdrop" for layer in json.loads(subprocess.check_output(["niri", "msg", "--json", "layers"]))))
+            assert json.loads(ipc("moduleCall", "notifications", "toggle-center"))["result"] == "closed"
+            for edge in ("top", "bottom", "left", "right"):
+                for style in ("solid", "islands", "frame"):
+                    current_config["modules"].setdefault("bar", {}).update(edge=edge, style=style)
+                    config.write_text(json.dumps(current_config))
+                    assert wait_for(lambda: json.loads(ipc("moduleShow", "bar")).get("settingValues", {}).get("edge") == edge and json.loads(ipc("moduleShow", "bar")).get("settingValues", {}).get("style") == style)
+                    selected = next(iter(outputs))
+                    assert wait_for(lambda: ipc("toggle", target="test-bell-" + selected) == "opened")
+                    assert wait_for(lambda: history_state().get("screen") == selected and history_state().get("fit"))
+                    assert ipc("toggle", target="test-bell-" + selected) == "closed"
+            if len(outputs) > 1:
+                first, second = list(outputs)[:2]
+                assert ipc("toggle", target="test-bell-" + first) == "opened"
+                assert wait_for(lambda: history_state().get("screen") == first)
+                assert ipc("toggle", target="test-bell-" + second) == "opened"
+                assert wait_for(lambda: history_state().get("screen") == second)
+                assert ipc("toggle", target="test-bell-" + second) == "closed"
+                current_config["modules"]["notifications"]["centerScreen"] = first
+                config.write_text(json.dumps(current_config))
+                assert wait_for(lambda: json.loads(ipc("moduleShow", "notifications")).get("settingValues", {}).get("centerScreen") == first)
+                assert ipc("toggle", target="test-bell-" + second) == "opened"
+                assert wait_for(lambda: history_state().get("screen") == first)
+                assert ipc("toggle", target="test-bell-" + second) == "closed"
+                current_config["modules"]["notifications"]["centerScreen"] = "missing-test-output"
+                config.write_text(json.dumps(current_config))
+                assert wait_for(lambda: json.loads(ipc("moduleShow", "notifications")).get("settingValues", {}).get("centerScreen") == "missing-test-output")
+                focused = json.loads(subprocess.check_output(["niri", "msg", "--json", "focused-output"]))
+                assert ipc("toggle", target="test-bell-" + second) == "opened"
+                assert wait_for(lambda: history_state().get("screen") == focused["name"])
+                assert ipc("toggle", target="test-bell-" + second) == "closed"
+            print("All anchors and bar edges/styles fitted; named and automatic display selection observed")
+
+            assert json.loads(ipc("moduleCall", "notifications", "toggle-center"))["result"] == "opened"
+            assert wait_for(lambda: history_state().get("fit"))
+            def measure_theme(palette, mode):
+                assert wait_for(lambda: history_state().get("palette") == palette and history_state().get("mode") == mode and history_state().get("contrast", 0) >= 4.5, 5)
+                bell_contrasts = [json.loads(ipc("facts", target="test-bell-" + screen))["contrast"] for screen in outputs]
+                assert min(bell_contrasts) >= 4.5
+                print("Contrast", palette, mode, "panel", round(history_state()["contrast"], 2), "bells", round(min(bell_contrasts), 2))
+
+            measure_theme("fallback", "dark")
+            for preset, mode in (("tokyo-night", "dark"), ("catppuccin-latte", "light")):
+                current_config["theme"] = {"source": "preset", "preset": preset}
+                config.write_text(json.dumps(current_config))
+                measure_theme(preset, mode)
+            # A generated fixture image is sufficient to exercise both actual matugen modes.
+            def png_chunk(kind, data):
+                return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+            wallpaper = private / "wallpaper.png"
+            size = 8
+            pixels = b"".join(b"\0" + b"".join(bytes((20 + x * 20, 40 + y * 20, 140)) for x in range(size)) for y in range(size))
+            wallpaper.write_bytes(b"\x89PNG\r\n\x1a\n" + png_chunk(b"IHDR", struct.pack(">IIBBBBB", size, size, 8, 2, 0, 0, 0)) + png_chunk(b"IDAT", zlib.compress(pixels)) + png_chunk(b"IEND", b""))
+            for mode in ("light", "dark"):
+                current_config["theme"] = {"source": "wallpaper", "wallpaper": str(wallpaper), "mode": mode}
+                config.write_text(json.dumps(current_config))
+                measure_theme("wallpaper", mode)
+
+            settings = current_config["modules"]["notifications"]
+            settings.update(centerWidth=360, centerHeight=400, centerMargin=12, centerPadding=8,
+                            centerGap=6, centerRowGap=5, centerRadius=14, centerRowRadius=6,
+                            centerBorderWidth=2, centerRowPadding=7, centerBodyPreviewLines=2,
+                            centerSurfaceRole="onPrimary", centerTextRole="onPrimary", centerSurfaceOpacity=0.1,
+                            centerRowRole="surfaceContainer", centerRowOpacity=0.2, centerMutedRole="onSurfaceVariant",
+                            centerActionRole="primary", centerActionTextRole="primary", centerUnreadRole="secondary",
+                            centerCriticalRole="error", centerBorderRole="outline", centerOffsetX=4096,
+                            bellSize=18, bellStrokeWidth=2, bellPadding=5, bellRadius=6, bellGap=3,
+                            bellRole="onSurface", bellDndRole="tertiary", bellUnavailableRole="outline",
+                            bellBackgroundRole="surface", bellBackgroundOpacity=0.2, bellBadgeRole="primary",
+                            bellBadgeTextRole="primary", bellBadgeRadius=6, bellBadgePadding=2,
+                            bellIcon="N", bellDndIcon="D", bellUnavailableIcon="!", bellIconFontFamily="Fixture Missing Font")
+            for role in ("Heading", "Source", "Title", "Body", "Timestamp", "Control"):
+                settings.update({"center" + role + "FontFamily": "sans-serif", "center" + role + "FontSize": 14,
+                                 "center" + role + "FontWeight": "medium", "center" + role + "FontItalic": True})
+            settings.update(centerHeadingFontFamily="Fixture Missing Font", bellBadgeFontFamily="sans-serif",
+                            bellBadgeFontSize=12, bellBadgeFontWeight="bold", bellBadgeFontItalic=True)
+            config.write_text(json.dumps(current_config))
+            assert wait_for(lambda: "centerHeadingFontFamily: configured font unavailable" in (private / "shell.log").read_text()
+                            and "bellIconFontFamily: configured font unavailable" in (private / "shell.log").read_text()
+                            and "centerOffsetX: offset outside usable area" in (private / "shell.log").read_text())
+            measure_theme("wallpaper", "dark")
+            print("Appearance groups and content-free named fallbacks exercised")
+
+            marker = "Lumen-private-" + uuid.uuid4().hex
+            def inet_sockets(pid):
+                # Intersect the process's socket descriptors with TCP/UDP inode tables.
+                # The namespace tables alone would include unrelated desktop processes.
+                owned = set()
+                for descriptor in Path(f"/proc/{pid}/fd").iterdir():
+                    try:
+                        target = os.readlink(descriptor)
+                    except FileNotFoundError:
+                        continue
+                    if target.startswith("socket:["):
+                        owned.add(target[8:-1])
+                network = set()
+                for protocol in ("tcp", "tcp6", "udp", "udp6"):
+                    table = Path(f"/proc/{pid}/net/{protocol}")
+                    if table.exists():
+                        network.update(row.split()[9] for row in table.read_text().splitlines()[1:] if len(row.split()) > 9)
+                return owned & network
+
+            initial_network = inet_sockets(shell.pid)
+            for index in range(20):
+                send(0, summary=marker + str(index), body=marker * 2)
+                assert inet_sockets(shell.pid) <= initial_network, "new Internet socket during notification delivery"
+            assert wait_for(lambda: history_state().get("count") == 20 and history_state().get("unread") == 0)
+            ipc("clearAll", target="notification-test")
+            assert wait_for(lambda: history_state().get("count") == 0)
+            for path in [private / "shell.log", config, *[p for folder in ("config", "state", "cache") for p in (private / folder).rglob("*") if p.is_file()]]:
+                assert marker.encode() not in path.read_bytes(), "notification fixture content persisted"
+            logs = subprocess.check_output(["qs", "log", "--pid", str(shell.pid), "--no-color"])
+            assert marker.encode() not in logs, "notification fixture content present in native diagnostics"
+            assert json.loads(ipc("moduleShow", "notifications"))["runtimeErrors"] == 0, "notification module reported runtime errors"
+            assert inet_sockets(shell.pid) <= initial_network
+            print("20 identifiable privacy fixtures absent from isolated files and diagnostics; no new Internet sockets sampled")
+            send(0)
+            assert wait_for(lambda: history_state().get("count") == 1)
+            shell.terminate()
+            shell.wait(timeout=10)
+            shell = subprocess.Popen(["qs", "-p", str(tree), "--no-color"], env=environment,
+                                     stdout=log, stderr=subprocess.STDOUT)
+            assert wait_for(lambda: status("available") and history_state().get("count") == 0 and history_state().get("dnd") is True)
+            print("Full shell restart restored DND with empty session history")
+        finally:
+            if shell.poll() is None:
+                shell.terminate()
+                try:
+                    shell.wait(timeout=10)
+                except subprocess.TimeoutExpired:
+                    shell.kill()
+                    shell.wait()
+PY
+	then
+		ok "private-bus native lifecycle"
+	else
+		bad "private-bus native lifecycle"
+	fi
+fi
+
+# ---- 20h. Notification center resource acceptance ----
+if [ -n "$NOTIFICATION_BASELINE_CPU" ] && section_selected 20h; then
+	echo "20h. Notification center idle and repeated-cycle resources"
+	if dbus-run-session -- python3 "$ROOT/scripts/tests/notifications_health.py" "$ROOT" "$TMP" "$NOTIFICATION_BASELINE_CPU" "$NOTIFICATION_HEALTH_SERIES"; then
+		ok "notification center resource acceptance"
+	else
+		bad "notification center resource acceptance"
+	fi
+elif [ "$SECTIONS" = "20h" ]; then
+	bad "notification resource acceptance requires --notification-baseline-cpu"
 fi
 
 stop_shell
