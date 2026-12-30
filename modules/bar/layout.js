@@ -70,24 +70,76 @@ function totalWidth(lengths, counts, opts) {
     return total + (places > 1 ? o.placeGap * (places - 1) : 0);
 }
 
+// Optional items can be removed from anywhere in a list without disturbing the order
+// of the remaining items. Re-evaluate the collision after each removal.
+function dropOptional(lengths, counts, available, opts, optional, dropped) {
+    while (true) {
+        var center = widthOf(lengths, counts, "center", opts);
+        var sideSpace = (available - center) / 2;
+        var overflow = totalWidth(lengths, counts, opts) > available;
+        var right = widthOf(lengths, counts, "right", opts);
+        var left = widthOf(lengths, counts, "left", opts);
+        var rightCollision = center > 0 && right > 0 && right + opts.placeGap > sideSpace;
+        var leftCollision = center > 0 && left > 0 && left + opts.placeGap > sideSpace;
+        if (!overflow && !rightCollision && !leftCollision)
+            return;
+
+        var candidates = [];
+        if (rightCollision)
+            candidates.push("right");
+        if (leftCollision)
+            candidates.push("left");
+        if (center > 0)
+            candidates.push("center");
+        if (overflow && !rightCollision)
+            candidates.push("right");
+        if (overflow && !leftCollision)
+            candidates.push("left");
+        var removed = false;
+        for (var place of candidates) {
+            for (var i = counts[place] - 1; i >= 0; i--) {
+                if (lengths[place][i] > 0 && (optional[place] || [])[i] === true) {
+                    lengths[place][i] = 0;
+                    dropped.push({"place": place, "index": i});
+                    removed = true;
+                    break;
+                }
+            }
+            if (removed)
+                break;
+        }
+        if (!removed)
+            return;
+    }
+}
+
 // fit(lengths, available, opts):
 //   lengths:   {left: [n, ...], center: [...], right: [...]}, the measured length of each item
 //              in list order (0 or less: not shown, takes no room)
 //   available: the length of the bar
-//   opts:      {itemGap, placeGap, placePadding} (or one number, see normalize)
-// Returns {left, center, right, dropped, centerX}:
+//   opts:      {itemGap, placeGap, placePadding, optional} (or one number, see normalize)
+//              optional contains parallel boolean arrays for the three places
+// Returns {left, center, right, dropped, centerX, lengths}:
 //   left, center, right: how many items of each list stay (the first n)
 //   dropped:  [{place, index}] in the order they were dropped
 //   centerX:  the start of the center place: centered on the bar when it fits there, otherwise
 //             between the other two places
+//   lengths:  a copy of the input lengths with optional dropped items set to 0
 function fit(lengths, available, opts) {
     var o = normalize(opts);
+    lengths = {
+        "left": (lengths.left || []).slice(),
+        "center": (lengths.center || []).slice(),
+        "right": (lengths.right || []).slice()
+    };
     var counts = {
         "left": (lengths.left || []).length,
         "center": (lengths.center || []).length,
         "right": (lengths.right || []).length
     };
     var dropped = [];
+    if (opts && opts.optional)
+        dropOptional(lengths, counts, available, o, opts.optional, dropped);
 
     while (totalWidth(lengths, counts, o) > available) {
         var progressed = false;
@@ -129,6 +181,7 @@ function fit(lengths, available, opts) {
         "center": counts.center,
         "right": counts.right,
         "dropped": dropped,
-        "centerX": centerX
+        "centerX": centerX,
+        "lengths": lengths
     };
 }

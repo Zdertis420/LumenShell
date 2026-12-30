@@ -86,6 +86,14 @@ Scope {
         "center": [],
         "right": []
     })
+    readonly property var optionalModules: {
+        const result = {};
+        for (const place of ["left", "center", "right"]) {
+            for (const ref of resolved[place] ?? [])
+                result[ref.module] = api.modules.settingsOf(ref.module)?.optional === true;
+        }
+        return result;
+    }
     property int generation: 0
     property bool resolvePending: false
     // Re-resolve when the lists change ...
@@ -100,6 +108,7 @@ Scope {
     property var warnings: []
     property var droppedByScreen: ({
     })
+    property var optionalDroppedByScreen: ({})
     // ---- list entries of the wrong type that the config helper dropped ----
     readonly property var droppedEntries: api.settings.errors.filter((e) => {
         return e.dropped === true;
@@ -204,6 +213,27 @@ Scope {
         else
             api.log.info("bar on " + screenName + ": all items fit again");
         root.report();
+    }
+
+    function setOptionalDropped(screenName: string, names) {
+        const before = root.optionalDroppedByScreen[screenName] ?? [];
+        const next = Object.assign({}, root.optionalDroppedByScreen);
+        if (names.length)
+            next[screenName] = names;
+        else
+            delete next[screenName];
+        root.optionalDroppedByScreen = next;
+        for (const name of names) {
+            if (before.includes(name))
+                continue;
+            api.run("notify", {
+                "summary": "Lumen bar: optional module hidden",
+                "body": (name + " is hidden on " + screenName + " because there is not enough space.").slice(0, root.textLimit)
+            }, root.notifyTimeoutMs, req => {
+                if (req.state !== "ok")
+                    root.api.log.warn("no notification sent: " + (req.error ? req.error.message : req.state));
+            });
+        }
     }
 
     // The color of a theme role chosen by name, with an opacity. Unknown or unset roles use the
@@ -330,13 +360,16 @@ Scope {
             display: modelData
             api: root.api
             resolved: root.resolved
+            optionalModules: root.optionalModules
             look: root.look
             onDroppedNamesChanged: root.setDropped(modelData.name, droppedNames)
+            onOptionalDroppedNamesChanged: root.setOptionalDropped(modelData.name, optionalDroppedNames)
             onWarningsChanged: root.setWindowWarnings(modelData.name, warnings)
             onPopupOpened: root.closeOtherPopups(this)
             Component.onCompleted: root.windows = root.windows.concat([this])
             Component.onDestruction: {
                 root.setDropped(modelData.name, []);
+                root.setOptionalDropped(modelData.name, []);
                 root.setWindowWarnings(modelData.name, []);
                 root.windows = root.windows.filter((w) => {
                     return w && w !== this;

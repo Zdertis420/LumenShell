@@ -1,5 +1,7 @@
 # The bar
 
+Feature IX offers nine optional monitoring items. Add their module IDs to an existing bar list. See [System monitoring](monitoring.md) for all IDs, units, source selection, refresh intervals and appearance settings.
+
 Interface 1.4 adds two reactive slot facts. `slot.anchorRect` contains the shown item holder's logical-pixel rectangle relative to its own screen, and is null when hidden, staged, dropped or without a display. `slot.backgroundColor` is the effective color of the selected bar style's surface, including its opacity. Existing popup and slot behavior remains compatible.
 
 The built-in default right list now ends with `notifications/bell`. Click it to open the [notification center](notifications.md) on that bar's display. It shows the unread count, do not disturb and native service status. The short item name `notifications` also resolves to the bell. Explicit user lists are preserved, including an empty right list; removing the bell leaves the center command available.
@@ -61,6 +63,8 @@ Naming an item never enables its module. When you enable the module later, the i
 ### When the items do not fit
 
 Items are never drawn over each other. If a screen is too narrow, items are dropped from the end of the right list first, then the end of the center list, then the end of the left list, one at a time, until the rest fit. The dropped items come back when there is room. `lumen modules show bar` names the dropped items per screen. The bar shows at most 32 items; the ones beyond that, in list order, are refused with a visible reason (`rejected` in `lumen modules show`).
+
+Every module contributing a bar item can set `optional` to `true` in its own module settings (default `false`). The bar hides optional items first when they would overflow or displace the center group. Within a side, later optional items are hidden first. A desktop notification names each newly hidden optional item and its screen. Hidden items automatically return when space permits. For example, `"bar-disk": {"optional": true}` under `modules` allows the disk indicator to disappear when space is tight.
 
 ## Styles
 

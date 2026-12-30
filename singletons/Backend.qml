@@ -48,7 +48,7 @@ Singleton {
     // and emits finished(request). request.state: "ok" | "failed" | "timeout" | "cancelled".
     // tag (optional) names the owner of the run, for example "module:hello"; it appears in
     // error messages and keys lastErrors. request.cancel() kills the process silently.
-    function run(program: string, args, input, timeoutMs: int, callback, tag) {
+    function run(program: string, args, input, timeoutMs: int, callback, tag, retainUntilExit) {
         const limit = timeoutMs > 0 ? timeoutMs : defaultTimeoutMs;
         const req = requestComponent.createObject(root, {
             "tag": tag ? tag : "",
@@ -57,7 +57,8 @@ Singleton {
             "inputText": JSON.stringify(input === undefined ? {
             } : input),
             "timeoutMs": limit,
-            "callback": callback
+            "callback": callback,
+            "retainUntilExit": retainUntilExit === true
         });
         root.runCount += 1;
         req.start();
@@ -65,6 +66,10 @@ Singleton {
     }
 
     function noteResult(req) {
+        // Monitoring reports state changes per observation group rather than logging every retry.
+        if (req.retainUntilExit)
+            return ;
+
         if (req.state === "ok")
             return ;
 
@@ -315,8 +320,22 @@ Singleton {
             property bool exitSeen: false
             property bool streamSeen: false
             property int exitCode: 0
+            property bool retainUntilExit: false
+            property bool disposed: false
 
             signal finished(var request)
+            signal reaped()
+
+            function dispose() {
+                if (disposed || (retainUntilExit && !exitSeen && proc.running))
+                    return ;
+
+                disposed = true;
+                reaped();
+                Qt.callLater(() => {
+                    return req.destroy();
+                });
+            }
 
             // Kills the process without calling the callback or emitting any signal.
             // Used when the owner (for example a module) goes away.
@@ -329,9 +348,7 @@ Singleton {
                 req.callback = null;
                 req.state = "cancelled";
                 proc.signal(9);
-                Qt.callLater(() => {
-                    return req.destroy();
-                });
+                req.dispose();
             }
 
             function start() {
@@ -364,9 +381,7 @@ Singleton {
                 }
                 req.finished(req);
                 root.helperFinished(req);
-                Qt.callLater(() => {
-                    return req.destroy();
-                });
+                req.dispose();
             }
 
             // Called when both the process exit and the end of stdout were seen.
@@ -422,6 +437,14 @@ Singleton {
                         req.streamSeen = true;
 
                     req.evaluate();
+                    if (req.finishedFlag)
+                        req.dispose();
+
+                }
+                onRunningChanged: {
+                    if (!proc.running && req.finishedFlag)
+                        req.dispose();
+
                 }
 
                 stdout: StdioCollector {

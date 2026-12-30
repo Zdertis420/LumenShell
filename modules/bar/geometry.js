@@ -184,7 +184,9 @@ function resolve(settings, tokens, screen) {
 //             the square's side to p1, around the arc to p2, and back to p0
 // Returns one entry per corner that has a size:
 // {id: "tl"|"tr"|"bl"|"br", atTop, atLeft, width, height, radius, band, p0, p1, p2,
-// clockwise} in the block's own coordinates. Not the frame style: no blocks.
+// clockwise, bandRects} in the block's own coordinates. bandRects replaces the band
+// at corners adjacent to the bar, excluding the area painted by the strip itself.
+// Not the frame style: no blocks.
 function cornerBlocks(sizes) {
     if (!sizes || sizes.style !== "frame")
         return [];
@@ -213,6 +215,30 @@ function cornerBlocks(sizes) {
         };
         var a = c.a;
         var b = c.b;
+        var m = sizes.margin;
+        var horizontalBarCorner = (sizes.edge === "top" && c.atTop) || (sizes.edge === "bottom" && !c.atTop);
+        var verticalBarCorner = (sizes.edge === "left" && c.atLeft) || (sizes.edge === "right" && !c.atLeft);
+        var bandRects = null;
+        if (horizontalBarCorner || verticalBarCorner) {
+            // The strip is on the layer above the reserving border panels and spans the
+            // screen between its margins. Draw only the band outside that strip.
+            var rects = horizontalBarCorner ? [
+                [0, 0, width, m],
+                [0, m, Math.min(m, width), b - m],
+                [0, b, a, height - b]
+            ] : [
+                [0, 0, m, height],
+                [m, 0, a - m, Math.min(m, height)],
+                [a, 0, width - a, b]
+            ];
+            bandRects = rects.filter(function(rect) {
+                return rect[2] > 0 && rect[3] > 0;
+            }).map(function(rect) {
+                var p = mapPoint(rect[0], rect[1]);
+                var q = mapPoint(rect[0] + rect[2], rect[1] + rect[3]);
+                return {"x": Math.min(p.x, q.x), "y": Math.min(p.y, q.y), "width": rect[2], "height": rect[3]};
+            });
+        }
         // Mirroring once reverses the arc: from (a + r, b) to (a, b + r) it is counterclockwise
         // in the inward frame, so it is clockwise when exactly one axis is mirrored.
         var mirrored = (c.atLeft ? 0 : 1) + (c.atTop ? 0 : 1);
@@ -224,6 +250,7 @@ function cornerBlocks(sizes) {
             "height": height,
             "radius": r,
             "band": [mapPoint(0, 0), mapPoint(width, 0), mapPoint(width, b), mapPoint(a, b), mapPoint(a, height), mapPoint(0, height)],
+            "bandRects": bandRects,
             "p0": mapPoint(a, b),
             "p1": mapPoint(a + r, b),
             "p2": mapPoint(a, b + r),

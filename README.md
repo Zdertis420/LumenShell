@@ -2,6 +2,8 @@
 
 Lumen Shell is a desktop environment shell for [niri](https://github.com/YaLTeR/niri), built with [Quickshell](https://quickshell.org).
 
+Optional [system monitoring bar modules](docs/monitoring.md) display CPU and GPU load, temperature and fan speed, available RAM and swap, and local disk capacity. NVIDIA and Intel graphics adapters can use the optional driver utilities `nvidia-smi` and `intel_gpu_top`.
+
 This repository has the project layout, the core singletons (Config, Theme, Style, Backend, Log, and the Modules registry), a one-shot `lumen` controller, the module system, a minimal test surface (which is itself a module), and the first end-user component: the [bar](docs/bar.md).
 
 ## Quick start

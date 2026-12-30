@@ -35,6 +35,28 @@ QtObject {
     // Private state.
     property var pending: []
     property bool alive: true
+    readonly property QtObject monitoring: QtObject {
+        function subscribe(metric, selection, intervalSeconds) {
+            if (!api.alive || !api.has("monitoring.read")) {
+                api.deny("api.monitoring.subscribe", "monitoring.read");
+                return null;
+            }
+            return Monitoring.subscribe(api, metric, selection, intervalSeconds);
+        }
+
+        function sources(domains, callback) {
+            if (!api.alive || !api.has("monitoring.read")) {
+                api.deny("api.monitoring.sources", "monitoring.read");
+                if (callback)
+                    Qt.callLater(() => {
+                        if (api.alive)
+                            callback({state: "denied", sources: []});
+                    });
+                return;
+            }
+            Monitoring.sources(api, domains, callback);
+        }
+    }
     readonly property QtObject
     log: QtObject {
         function debug(msg, fields) {
@@ -421,6 +443,7 @@ QtObject {
     // calling their callbacks.
     function cancelAll() {
         api.alive = false;
+        Monitoring.releaseOwner(api);
         api.shared = null;
         for (const req of api.pending) {
             try {

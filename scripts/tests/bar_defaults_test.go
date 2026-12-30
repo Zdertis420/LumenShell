@@ -14,7 +14,7 @@ import (
 func scanBundled(t *testing.T) map[string]contribModule {
 	t.Helper()
 	e, r := runModules(t, "scan", map[string]any{
-		"bundledDir": filepath.Join(repoRoot, "modules"), "userDir": "", "apiVersion": "1.4",
+		"bundledDir": filepath.Join(repoRoot, "modules"), "userDir": "", "apiVersion": "1.5",
 	})
 	if !e.OK {
 		t.Fatalf("scan failed: %+v\nstderr=%s", e.Error, r.stderr)
@@ -83,7 +83,7 @@ func TestBarDeclaresItsPointCommandAndDefaults(t *testing.T) {
 	}
 	// The bar's notification helper is declared and shipped.
 	perms, _ := bar.Manifest["permissions"].([]any)
-	if !reflect.DeepEqual(perms, []any{"helpers"}) {
+	if !reflect.DeepEqual(perms, []any{"helpers", "modules.read-settings"}) {
 		t.Errorf("bar permissions = %v", perms)
 	}
 	if _, err := os.Stat(filepath.Join(repoRoot, "modules", "bar", "bin", "notify")); err != nil {

@@ -56,6 +56,7 @@ Scope {
             screen: root.screen
             color: root.frameColor
             exclusionMode: ExclusionMode.Auto
+            WlrLayershell.layer: WlrLayer.Bottom
             WlrLayershell.namespace: "lumen-bar-border-" + modelData
             // Both sizes are given, so the toolkit never draws a first frame at a default size:
             // across the panel its border width, along it the room between the strip and the
@@ -100,6 +101,7 @@ Scope {
             screen: root.screen
             color: "transparent"
             exclusionMode: ExclusionMode.Ignore
+            WlrLayershell.layer: WlrLayer.Top
             WlrLayershell.namespace: "lumen-bar-corner-" + modelData.id
             implicitWidth: modelData.width
             implicitHeight: modelData.height
@@ -111,13 +113,28 @@ Scope {
                 right: !modelData.atLeft
             }
 
+            // The bar itself paints the portion of the frame band inside its strip.
+            // Keep the remaining band and the inner rounded corner above application windows.
+            Repeater {
+                model: block.modelData.bandRects ?? []
+
+                Rectangle {
+                    required property var modelData
+                    x: modelData.x
+                    y: modelData.y
+                    width: modelData.width
+                    height: modelData.height
+                    color: root.frameColor
+                }
+            }
+
             Shape {
                 anchors.fill: parent
                 preferredRendererType: Shape.CurveRenderer
 
                 // The band: the block without its inner square (an L), up to the screen corner.
                 ShapePath {
-                    fillColor: root.frameColor
+                    fillColor: block.modelData.bandRects === null ? root.frameColor : "transparent"
                     strokeColor: "transparent"
                     // The six corners of the L, as one closed polyline (the first point is the start).
                     startX: block.bandPoints[0].x

@@ -20,6 +20,7 @@ func documentedAPIMembers(t *testing.T) map[string]bool {
 		filepath.Join("specs", "002-modules", "contracts", "module-api.md"),
 		filepath.Join("specs", "003-bar", "contracts", "module-api-1.1.md"),
 		filepath.Join("specs", "008-notification-center", "contracts", "module-api-1.4.md"),
+		filepath.Join("specs", "009-system-monitoring", "contracts", "module-api-1.5.md"),
 	} {
 		b, err := os.ReadFile(filepath.Join(repoRoot, contract))
 		if err != nil {

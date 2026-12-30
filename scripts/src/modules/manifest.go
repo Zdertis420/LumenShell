@@ -40,7 +40,7 @@ var (
 // permissions is the documented list of fixed names. Keep in sync with
 // data/schema/module.schema.json and specs/002-modules/data-model.md (a test checks this).
 // The form contribute:<module-id> (interface 1.1) is accepted in addition.
-var permissions = []string{"helpers", "config.read", "config.write", "log.read", "modules.read-settings", "network"}
+var permissions = []string{"helpers", "config.read", "config.write", "log.read", "modules.read-settings", "network", "monitoring.read"}
 
 // reservedFields are accepted, ignored, and reported as a warning. extensionPoints and
 // contributions took effect in interface 1.1.
@@ -209,6 +209,10 @@ func parseManifest(b []byte, lumen apiVersion) (*manifest, []problem, []problem)
 					addErr("permissions", "unknown permission %q (allowed: %s, or contribute:<module-id>)", s, strings.Join(permissions, ", "))
 				case seen[s]:
 					addErr("permissions", "duplicate permission %q", s)
+				case s == "monitoring.read":
+					if version, valid := parseAPI(fmt.Sprint(obj["api"])); !valid || version.major != 1 || version.minor < 5 {
+						addErr("permissions", "monitoring.read requires module interface 1.5")
+					}
 				}
 				if ok {
 					seen[s] = true

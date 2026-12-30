@@ -14,6 +14,8 @@
 | `EDITOR`, `TERMINAL` (or the `terminal` setting) | Optional | Prism: opening a file or a grep match; running a `Terminal=true` application | Prism stays open and shows an error that names the missing variable and how to set it. A shell startup file such as `.bashrc` is not read by the shell: set them in the session environment (niri: an `environment { }` block in `config.kdl`) |
 | `BROWSER` | Optional | Prism: the web search row | Prism stays open and shows an error that names `BROWSER` |
 | `wtype` | Dev only | `make smoke` (section 19 types into Prism) | That section is skipped |
+| `nvidia-smi` | Optional | Monitoring NVIDIA GPU readings | Unsupported NVIDIA metrics indicate unavailable; readable native sensors still work |
+| `intel_gpu_top` (Intel GPU Tools) | Optional | Monitoring Intel Render/3D utilization | GPU utilization indicates unavailable if no native reading or readable tool is available |
 
 Go dependencies: none. All Go programs use only the standard library.
 

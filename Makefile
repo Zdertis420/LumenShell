@@ -1,4 +1,4 @@
-PROGRAMS := lumen config palette modules
+PROGRAMS := lumen config palette modules monitoring
 # Programs that a bundled module runs as its own helper: built into the module's bin folder
 # (the module interface runs only helpers inside the module directory).
 MODULE_PROGRAMS := search:modules/prism-search/bin
@@ -11,7 +11,7 @@ QML := $(shell find . -name '*.qml' -not -path './.claude/*' -not -path './.spec
 build:
 	@mkdir -p $(BIN)
 	@for p in $(PROGRAMS); do \
-		go build -o $(BIN)/$$p $$(ls scripts/src/$$p/*.go) || exit 1; \
+		go build -o $(BIN)/$$p $$(find scripts/src/$$p -maxdepth 1 -name '*.go' ! -name '*_test.go') || exit 1; \
 	done
 	@for m in $(MODULE_PROGRAMS); do \
 		p=$${m%%:*}; dir=$${m#*:}; mkdir -p $$dir; \
@@ -36,6 +36,7 @@ lint:
 	@test -z "$(QML)" || qmllint $(QML)
 
 test: build
+	go test scripts/src/monitoring/*.go
 	go test $$(ls scripts/tests/*_test.go)
 	@$(MAKE) --no-print-directory qmltest
 
@@ -46,10 +47,16 @@ test: build
 QMLTEST := $(or $(wildcard /usr/lib/qt6/bin/qmltestrunner),$(shell command -v qmltestrunner6 2>/dev/null),qmltestrunner)
 
 qmltest:
-	@files=$$(ls scripts/tests/bar_*_test.qml scripts/tests/prism_*_test.qml scripts/tests/search_*_test.qml scripts/tests/notifications_*_test.qml 2>/dev/null); \
+	@files=$$(ls scripts/tests/bar_*_test.qml scripts/tests/prism_*_test.qml scripts/tests/search_*_test.qml scripts/tests/notifications_*_test.qml scripts/tests/monitoring_item_test.qml 2>/dev/null); \
 	if [ -z "$$files" ]; then exit 0; fi; \
 	command -v $(QMLTEST) >/dev/null || { echo "qmltestrunner (Qt 6) not found"; exit 1; }; \
 	for f in $$files; do QT_QPA_PLATFORM=offscreen $(QMLTEST) -input $$f || exit 1; done
+	@dir=$$(mktemp -d); \
+	cp -R singletons "$$dir/singletons"; \
+	sed 's|import "../../singletons"|import "singletons"|' scripts/tests/monitoring_subscription_test.qml > "$$dir/shell.qml"; \
+	QT_QPA_PLATFORM=offscreen timeout 10s qs -p "$$dir" --no-color > "$$dir/test.log" 2>&1; status=$$?; \
+	cat "$$dir/test.log"; grep -q 'MONITORING_SUBSCRIPTIONS_PASS' "$$dir/test.log"; passed=$$?; rm -rf "$$dir"; \
+	test "$$passed" -eq 0 && { test "$$status" -eq 0 || test "$$status" -eq 143; }
 
 smoke: build
 	scripts/tests/smoke.sh $(if $(SECTION),--section $(SECTION))

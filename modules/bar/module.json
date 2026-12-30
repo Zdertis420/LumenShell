@@ -4,7 +4,7 @@
   "version": "1.1.0",
   "api": "1.2",
   "description": "A bar along a screen edge with three places (left, center, right) for items that other modules contribute. Which items appear, and how the bar looks, is set in the configuration file.",
-  "permissions": ["helpers"],
+  "permissions": ["helpers", "modules.read-settings"],
   "helpers": [{"name": "notify", "path": "bin/notify"}],
   "extensionPoints": [
     {"id": "items", "description": "Items shown in the bar"}

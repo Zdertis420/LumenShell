@@ -40,7 +40,7 @@
       "items": {
         "type": "string",
         "anyOf": [
-          {"enum": ["helpers", "config.read", "config.write", "log.read", "modules.read-settings", "network"]},
+          {"enum": ["helpers", "config.read", "config.write", "log.read", "modules.read-settings", "network", "monitoring.read"]},
           {"pattern": "^contribute:[a-z][a-z0-9-]{1,31}$"}
         ]
       }

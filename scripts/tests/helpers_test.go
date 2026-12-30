@@ -29,9 +29,14 @@ func TestMain(m *testing.M) {
 		os.Exit(1)
 	}
 	binDir = tmp
-	for _, name := range []string{"lumen", "config", "palette", "modules", "search"} {
+	for _, name := range []string{"lumen", "config", "palette", "modules", "search", "monitoring"} {
 		srcs, _ := filepath.Glob(filepath.Join(repoRoot, "scripts", "src", name, "*.go"))
-		args := append([]string{"build", "-o", filepath.Join(binDir, name)}, srcs...)
+		args := []string{"build", "-o", filepath.Join(binDir, name)}
+		for _, path := range srcs {
+			if !strings.HasSuffix(path, "_test.go") {
+				args = append(args, path)
+			}
+		}
 		cmd := exec.Command("go", args...)
 		if out, err := cmd.CombinedOutput(); err != nil {
 			fmt.Fprintf(os.Stderr, "build %s failed: %v\n%s", name, err, out)

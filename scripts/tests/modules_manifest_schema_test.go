@@ -223,6 +223,14 @@ func TestPermissionListsAgree(t *testing.T) {
 	for _, m := range re.FindAllStringSubmatch(string(b), -1) {
 		fromDoc = append(fromDoc, m[1])
 	}
+	additions, err := os.ReadFile(filepath.Join(repoRoot, "specs", "009-system-monitoring", "contracts", "module-api-1.5.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	permissionRows := regexp.MustCompile("(?m)^\\| `([a-z.-]+)` \\| Read shared local system measurements")
+	for _, m := range permissionRows.FindAllStringSubmatch(string(additions), -1) {
+		fromDoc = append(fromDoc, m[1])
+	}
 	sort.Strings(fromDoc)
 	if strings.Join(fromSchema, ",") != strings.Join(fromDoc, ",") {
 		t.Fatalf("schema permissions %v, data model permissions %v", fromSchema, fromDoc)
@@ -232,9 +240,13 @@ func TestPermissionListsAgree(t *testing.T) {
 	user := t.TempDir()
 	for i, p := range fromSchema {
 		id := fmt.Sprintf("perm-%d", i)
-		writeModule(t, user, id, fmt.Sprintf(`{"id":"%s","name":"p","version":"1.0.0","api":"1.0","permissions":["%s"]}`, id, p))
+		api := "1.0"
+		if p == "monitoring.read" {
+			api = "1.5"
+		}
+		writeModule(t, user, id, fmt.Sprintf(`{"id":"%s","name":"p","version":"1.0.0","api":"%s","permissions":["%s"]}`, id, api, p))
 	}
-	for _, m := range scanDirs(t, "", user) {
+	for _, m := range scanWithAPI(t, "", user, "1.5") {
 		if !m.Valid {
 			t.Errorf("%s: %+v", m.ID, m.Errors)
 		}

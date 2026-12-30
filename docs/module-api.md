@@ -1,4 +1,6 @@
-# Module interface reference (version 1.4)
+# Module interface reference (version 1.5)
+
+Interface 1.5 adds `api.monitoring.subscribe(metric, selection, intervalSeconds)` and `api.monitoring.sources(domains, callback)` with the `monitoring.read` permission. A subscription returns a reactive handle with `reading`, `update(selection, intervalSeconds)`, and `release()`. Consumers release their handle on destruction; the registry releases outstanding demand on module unload. The shared service coalesces identical readings across modules and outputs. See the [1.5 contract](../specs/009-system-monitoring/contracts/module-api-1.5.md). Interfaces 1.0–1.4 remain compatible.
 
 Interface 1.4 adds `api.shared`, a nullable QML object the owning module can initialize in its entry file. Its contributions receive the same API object and observe live changes to the facade. The registry destroys contributions before clearing the reference and unloading the module. Shared state stays in that module and is never serialized or returned by the module list.
 
@@ -32,7 +34,9 @@ When the module is unloaded (disabled, reloaded, or on shutdown), this object an
 | Member | Needs permission | Description |
 |--------|------------------|-------------|
 | `api.id`, `api.name`, `api.version` | none | From the manifest |
-| `api.apiVersion` | none | The interface version Lumen provides, `"1.4"` |
+| `api.apiVersion` | none | The interface version Lumen provides, `"1.5"` |
+| `api.monitoring.subscribe(metric, selection, intervalSeconds)` | `monitoring.read` | Reactive shared local reading |
+| `api.monitoring.sources(domains, callback)` | `monitoring.read` | Asynchronous source discovery |
 | `api.theme` | none | The 16 color roles (`primary`, `onPrimary`, `surface`, ...), plus `mode`, `paletteId`, `status`, `reason`. Colors follow theme changes live; bind to them, never copy hex values |
 | `api.style` | none | Design tokens: `spacing`, `radius`, `font`, `motion`, `border` (`api.style.border.thin` is the hairline of outlines and focus rings) |
 | `api.log` | none | `debug(msg, fields)`, `info`, `warn`, `error`. Entries carry the source `module:<id>` |
@@ -60,6 +64,7 @@ Declared in the manifest (`"permissions": ["helpers", ...]`). Own settings, own 
 | `log.read` | Read the recent shared log entries | Yes |
 | `modules.read-settings` | Read other modules' settings | Yes |
 | `network` | The module intends to use the network | No: declaration only (Lumen offers no network API) |
+| `monitoring.read` | Read shared local system measurements and discover sources | Yes (interface 1.5) |
 
 Reading the properties `api.config.values` and `api.config.errors` without `config.read` gives an empty value and is not logged (they are evaluated when the module is created, whether or not it looks at them). A function call that needs a permission the manifest did not declare is refused. Nothing happens, Lumen logs a warning (`module <id> was refused <call>: permission <name> not declared`, source `module:<id>`), the call returns a harmless result (`undefined`, `false`, an empty value, or for `api.run` a request with `state: "denied"`), and the module keeps running. The declared permissions are shown by `lumen modules list` and `lumen modules show` before you enable a module.
 

@@ -24,6 +24,7 @@ PanelWindow {
     required property var api
     // The resolved lists: {left: [{name, key, module, item}], center: [...], right: [...]}.
     required property var resolved
+    required property var optionalModules
     // Everything the bar resolved from its settings (Main.qml): style, edge, font, colors, tokens.
     required property var look
     // The screen this bar is on (Main.qml passes the same object as `screen`). Everything here
@@ -65,6 +66,7 @@ PanelWindow {
     property var entries: []
     // Names of the items the fitting rule dropped, in drop order.
     property var droppedNames: []
+    property var optionalDroppedNames: []
     // How many items are shown, and where each place's island is: {left, center, right}, each
     // {start, length} along the bar (length 0 for a place with nothing shown).
     property int shownCount: 0
@@ -267,6 +269,7 @@ PanelWindow {
         return {
             "key": ref.key,
             "name": ref.name,
+            "module": ref.module,
             "place": place,
             "holder": holder,
             "item": item,
@@ -366,8 +369,10 @@ PanelWindow {
             "center": [],
             "right": []
         };
+        const optional = {"left": [], "center": [], "right": []};
         for (const e of win.entries) {
             byPlace[e.place].push(e);
+            optional[e.place].push(win.optionalModules[e.module] === true);
             const own = win.vertical ? e.item.implicitHeight : e.item.implicitWidth;
             const len = e.item.visible ? Math.min(own, e.slot.maxLength) : 0;
             lengths[e.place].push(Math.max(0, Math.ceil(len)));
@@ -379,7 +384,8 @@ PanelWindow {
         const opts = {
             "itemGap": win.sizes.itemGap,
             "placeGap": win.sizes.placeGap,
-            "placePadding": placePad
+            "placePadding": placePad,
+            "optional": optional
         };
         const available = Math.max(0, win.length - endPad - endPad);
         const fit = Layout.fit(lengths, available, opts);
@@ -389,9 +395,9 @@ PanelWindow {
             "right": fit.right
         };
         const placeLength = {
-            "left": Layout.widthOf(lengths, counts, "left", opts),
-            "center": Layout.widthOf(lengths, counts, "center", opts),
-            "right": Layout.widthOf(lengths, counts, "right", opts)
+            "left": Layout.widthOf(fit.lengths, counts, "left", opts),
+            "center": Layout.widthOf(fit.lengths, counts, "center", opts),
+            "right": Layout.widthOf(fit.lengths, counts, "right", opts)
         };
         const starts = {
             "left": endPad,
@@ -405,8 +411,10 @@ PanelWindow {
             for (let i = 0; i < list.length; i++) {
                 const e = list[i];
                 const len = lengths[place][i];
-                const kept = i < counts[place];
+                const kept = i < counts[place] && !(len > 0 && fit.lengths[place][i] === 0);
                 e.holder.dropped = !kept;
+                if (!kept && win.popupKey === e.key)
+                    win.closePopup();
                 if (win.vertical) {
                     e.holder.width = win.thickness;
                     e.holder.height = kept ? len : 0;
@@ -451,6 +459,11 @@ PanelWindow {
         });
         if (JSON.stringify(names) !== JSON.stringify(win.droppedNames))
             win.droppedNames = names;
+        const hiddenOptional = fit.dropped.filter(d => optional[d.place][d.index]).map(d => byPlace[d.place][d.index].name);
+        if (JSON.stringify(hiddenOptional) !== JSON.stringify(win.optionalDroppedNames))
+            win.optionalDroppedNames = hiddenOptional;
+        if (win.focusActive)
+            win.applyFocus();
 
     }
 
@@ -470,6 +483,7 @@ PanelWindow {
 
     onResolvedChanged: sync()
     onLengthChanged: scheduleLayout()
+    onOptionalModulesChanged: scheduleLayout()
     onSizesChanged: {
         scheduleLayout();
         Qt.callLater(win.logLook);
@@ -505,6 +519,7 @@ PanelWindow {
     // Exclusive keyboard focus only while the focus command has put the focus in the bar
     // (Principle VIII: the bar takes no keyboard focus on its own).
     WlrLayershell.keyboardFocus: win.focusActive ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+    WlrLayershell.layer: WlrLayer.Top
     WlrLayershell.namespace: "lumen-bar"
     // Both sizes are given (the toolkit would otherwise draw a first frame at a default size,
     // and memory for it is not given back): across the bar its thickness, along it the length
@@ -642,7 +657,7 @@ PanelWindow {
         anchors.fill: parent
         visible: win.style !== "islands"
         color: win.style === "frame" ? win.look.colors.frame : win.look.colors.strip
-        radius: Geometry.roundRadius(win.sizes.radius, width, height)
+        radius: win.style === "frame" ? 0 : Geometry.roundRadius(win.sizes.radius, width, height)
     }
 
     // Islands: one rounded shape per place that holds a shown item.

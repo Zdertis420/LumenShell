@@ -20,7 +20,7 @@ What the bar puts on each screen for each style, how it reserves space and takes
 ### Corner blocks
 
 For a corner with `a` = the space reserved on its side (left or right) and `b` = the space reserved at its end (top or bottom), both from `reserved` in [data-model.md](../data-model.md), and `r` = `frameRadius`: the block is a rectangle of `a + r` by `b + r` anchored to the screen corner with no margin. It is filled with the frame color everywhere **except** the quarter disc of radius `r` whose center is the block's corner farthest from the screen corner (the transparent part of the rounded inner corner). It is drawn as two shapes that do not overlap: the L-shaped band (the block without its `r` by `r` inner square) and the spandrel (that square without the quarter disc). A rectangle with the disc cut out by a fill rule is not used, because the renderer fills the cut-out wrongly at one corner. With `r = 0` it is a plain rectangle `a` by `b`. A block whose width or height is 0 is not created.
-- Everything is in the same layer as the bar, so a fullscreen window hides it as it hides the bar. Windows are never drawn under reserved space.
+- The strip is in the Top layer and the reserving border panels are in the Bottom layer. The corner blocks remain in the Top layer to round the window area. At the two corners next to the strip, the block draws only the part of its band outside the strip's rectangle; the strip itself paints the remaining band. This keeps the frame continuous while the bar items stay unobstructed. Fullscreen windows hide the bar and frame.
 - A screen the `screens` setting excludes has no surface of the bar, frame included.
 
 ## Drawing

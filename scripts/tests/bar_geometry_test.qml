@@ -391,6 +391,45 @@ TestCase {
         verify(has(b.br, b.br.width, b.br.height));
     }
 
+    function test_cornerBandsLeaveTheBarStripUncovered() {
+        for (const edge of ["top", "bottom", "left", "right"]) {
+            for (const margin of [0, 6, 32]) {
+                for (const radius of [0, 16]) {
+                    const sizes = resolve({style: "frame", edge: edge, margin: margin, frameRadius: radius}).sizes;
+                    for (const block of Geometry.cornerBlocks(sizes)) {
+                        const horizontal = edge === "top" || edge === "bottom";
+                        const adjacent = edge === "top" ? block.atTop : edge === "bottom" ? !block.atTop : edge === "left" ? block.atLeft : !block.atLeft;
+                        if (!adjacent) {
+                            compare(block.bandRects, null);
+                            continue;
+                        }
+                        const along = horizontal ? block.width : block.height;
+                        const across = horizontal ? block.height : block.width;
+                        const stripAlong = Math.max(0, along - sizes.margin);
+                        const inwardAcross = across - sizes.frameRadius;
+                        const strip = horizontal ? {
+                            x: block.atLeft ? sizes.margin : 0,
+                            y: block.atTop ? sizes.margin : across - inwardAcross,
+                            width: stripAlong, height: sizes.thickness
+                        } : {
+                            x: block.atLeft ? sizes.margin : across - inwardAcross,
+                            y: block.atTop ? sizes.margin : 0,
+                            width: sizes.thickness, height: stripAlong
+                        };
+                        let painted = 0;
+                        for (const rect of block.bandRects) {
+                            painted += rect.width * rect.height;
+                            const overlapWidth = Math.max(0, Math.min(rect.x + rect.width, strip.x + strip.width) - Math.max(rect.x, strip.x));
+                            const overlapHeight = Math.max(0, Math.min(rect.y + rect.height, strip.y + strip.height) - Math.max(rect.y, strip.y));
+                            compare(overlapWidth * overlapHeight, 0, edge + " " + block.id + " does not cover the strip");
+                        }
+                        compare(painted + stripAlong * sizes.thickness, area(block.band), edge + " " + block.id + " retains the complete frame band");
+                    }
+                }
+            }
+        }
+    }
+
     function test_theSpandrelSitsAtTheInnerCornerAndTheArcDirectionFollowsTheMirroring() {
         var b = blocks({
             "style": "frame"

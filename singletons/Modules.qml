@@ -26,7 +26,7 @@ Singleton {
     // contributions, module commands, and the stringlist setting type (specs/003-bar). 1.2 added
     // unset settings (a null default) and the bar's placement facts (specs/004-bar-customization-styles).
     // 1.3 raised the limit of settings per module from 64 to 128 (specs/005-prism-window).
-    readonly property string apiVersion: "1.4"
+    readonly property string apiVersion: "1.5"
     property string notificationServiceState: "unknown"
     property int notificationStatusRevision: 0
     property bool skipResumedLine: false
@@ -174,8 +174,13 @@ Singleton {
     }
 
     function makeRecord(m, old) : variant {
-        const mf = m.manifest ?? {
-        };
+        const mf = Object.assign({}, m.manifest ?? {});
+        // Every bar contributor has a host-managed optional setting, including user modules.
+        if (m.valid && (m.contributions ?? []).some(c => c.target.module === "bar" && c.target.point === "items") && mf.settings?.optional === undefined) {
+            mf.settings = Object.assign({}, mf.settings ?? {}, {
+                "optional": {"type": "boolean", "default": false, "description": "Allow the bar to hide this module when space is limited"}
+            });
+        }
         return {
             "id": m.id,
             "dir": m.dir,
@@ -325,9 +330,7 @@ Singleton {
             out.push({
                 "id": rec.id,
                 "defaultEnabled": rec.defaultEnabled,
-                "settings": rec.valid ? (rec.manifest.settings ?? {
-                }) : {
-                }
+                "settings": rec.valid ? (rec.manifest.settings ?? {}) : {}
             });
         }
         return out;

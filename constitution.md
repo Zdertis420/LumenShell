@@ -1,5 +1,13 @@
 <!--
 Sync Impact Report
+- Version change: 2.0.0 → 2.1.0 (MINOR: mandatory feature sequencing added)
+- Modified principles: none
+- Added rule: Control Center must be the final feature in the development roadmap.
+- Removed sections: none
+- Deferred TODOs: none
+-->
+<!--
+Sync Impact Report
 - Version change: 1.1.0 → 2.0.0 (MAJOR: the keyboard rule of Principle VI is redefined, from
   "every interactive element MUST be keyboard-operable" to "keyboard use is explicit, per
   Principle VIII"; a new principle is also added)
@@ -175,6 +183,11 @@ lets keyboard users do everything they want.
 
 - Work follows Spec Kit: spec → plan → tasks → implement. Each spec MUST state which principles it
   touches.
+- The Control Center MUST be Lumen's final development feature. All other planned shell features,
+  including the Settings application, lockscreen and underlying system services, MUST be implemented
+  and pass their acceptance gates before Control Center specification, planning or implementation
+  begins. Rationale: the Control Center integrates existing system capabilities and depends on
+  stable service owners, public module interfaces and configuration facilities.
 - Go code MUST pass `gofmt`, `go vet`, and unit tests; backend logic (config merging, theme
   processing, notification rules, search) MUST have automated tests, and bug fixes MUST include a
   regression test or documented manual repro.
@@ -206,4 +219,4 @@ plan, and review MUST include a constitution check; violations MUST be fixed or 
 justified in the plan's complexity section. Principles I, II, and V may only be changed by a MAJOR
 version bump.
 
-**Version**: 2.0.0 | **Ratified**: 2026-11-04 | **Last Amended**: 2026-11-08
+**Version**: 2.1.0 | **Ratified**: 2026-11-04 | **Last Amended**: 2026-12-29

@@ -1,0 +1,300 @@
+{
+  "id": "bar-cpu-load",
+  "name": "CPU load",
+  "version": "1.0.0",
+  "api": "1.5",
+  "description": "Passive cpu load indicator.",
+  "permissions": [
+    "contribute:bar",
+    "monitoring.read"
+  ],
+  "contributions": [
+    {
+      "id": "load",
+      "name": "CPU load",
+      "target": {
+        "module": "bar",
+        "point": "items"
+      },
+      "file": "Item.qml"
+    }
+  ],
+  "settings": {
+    "refreshInterval": {
+      "type": "integer",
+      "default": 2,
+      "description": "Measurement refresh interval in seconds",
+      "min": 1,
+      "max": 60
+    },
+    "label": {
+      "type": "string",
+      "default": "CPU",
+      "description": "Metric label",
+      "maxLength": 64
+    },
+    "precision": {
+      "type": "integer",
+      "default": 0,
+      "description": "Decimal places",
+      "min": 0,
+      "max": 3
+    },
+    "showSource": {
+      "type": "boolean",
+      "default": false,
+      "description": "Show actual source identity"
+    },
+    "unavailableBehavior": {
+      "type": "string",
+      "default": "show",
+      "description": "Show or hide unavailable readings",
+      "enum": [
+        "show",
+        "hide"
+      ]
+    },
+    "unavailableLabel": {
+      "type": "string",
+      "default": "N/A",
+      "description": "Unavailable label",
+      "maxLength": 64,
+      "minLength": 1
+    },
+    "pendingLabel": {
+      "type": "string",
+      "default": "…",
+      "description": "Pending label",
+      "maxLength": 64,
+      "minLength": 1
+    },
+    "fontFamily": {
+      "type": "string",
+      "default": null,
+      "description": "Text font; inherits bar",
+      "maxLength": 128
+    },
+    "fontSize": {
+      "type": "integer",
+      "default": null,
+      "description": "Text size; inherits bar",
+      "min": 1,
+      "max": 96
+    },
+    "fontWeight": {
+      "type": "string",
+      "default": null,
+      "description": "Text weight",
+      "enum": [
+        "thin",
+        "light",
+        "regular",
+        "medium",
+        "semibold",
+        "bold",
+        "black"
+      ]
+    },
+    "fontItalic": {
+      "type": "boolean",
+      "default": null,
+      "description": "Italic text"
+    },
+    "textRole": {
+      "type": "string",
+      "default": null,
+      "description": "Text theme role",
+      "enum": [
+        "primary",
+        "onPrimary",
+        "secondary",
+        "onSecondary",
+        "tertiary",
+        "onTertiary",
+        "error",
+        "onError",
+        "background",
+        "onBackground",
+        "surface",
+        "onSurface",
+        "surfaceVariant",
+        "onSurfaceVariant",
+        "surfaceContainer",
+        "outline"
+      ]
+    },
+    "backgroundRole": {
+      "type": "string",
+      "default": null,
+      "description": "Item background theme role",
+      "enum": [
+        "primary",
+        "onPrimary",
+        "secondary",
+        "onSecondary",
+        "tertiary",
+        "onTertiary",
+        "error",
+        "onError",
+        "background",
+        "onBackground",
+        "surface",
+        "onSurface",
+        "surfaceVariant",
+        "onSurfaceVariant",
+        "surfaceContainer",
+        "outline"
+      ]
+    },
+    "backgroundOpacity": {
+      "type": "number",
+      "default": null,
+      "description": "Background opacity",
+      "min": 0,
+      "max": 1
+    },
+    "padding": {
+      "type": "integer",
+      "default": null,
+      "description": "Padding along bar",
+      "min": 0,
+      "max": 64
+    },
+    "crossPadding": {
+      "type": "integer",
+      "default": 0,
+      "description": "Padding across bar",
+      "min": 0,
+      "max": 64
+    },
+    "margin": {
+      "type": "integer",
+      "default": 0,
+      "description": "Outer margin along bar",
+      "min": 0,
+      "max": 64
+    },
+    "gap": {
+      "type": "integer",
+      "default": null,
+      "description": "Content gap",
+      "min": 0,
+      "max": 64
+    },
+    "radius": {
+      "type": "integer",
+      "default": null,
+      "description": "Item radius",
+      "min": 0,
+      "max": 64
+    },
+    "borderWidth": {
+      "type": "integer",
+      "default": 0,
+      "description": "Item border width",
+      "min": 0,
+      "max": 16
+    },
+    "borderRole": {
+      "type": "string",
+      "default": "outline",
+      "description": "Border role",
+      "enum": [
+        "primary",
+        "onPrimary",
+        "secondary",
+        "onSecondary",
+        "tertiary",
+        "onTertiary",
+        "error",
+        "onError",
+        "background",
+        "onBackground",
+        "surface",
+        "onSurface",
+        "surfaceVariant",
+        "onSurfaceVariant",
+        "surfaceContainer",
+        "outline"
+      ]
+    },
+    "borderOpacity": {
+      "type": "number",
+      "default": 1,
+      "description": "Border opacity",
+      "min": 0,
+      "max": 1
+    },
+    "minimumLength": {
+      "type": "integer",
+      "default": null,
+      "description": "Minimum length",
+      "min": 0,
+      "max": 512
+    },
+    "maximumLength": {
+      "type": "integer",
+      "default": null,
+      "description": "Maximum length",
+      "min": 1,
+      "max": 1024
+    },
+    "alignment": {
+      "type": "string",
+      "default": "center",
+      "description": "Content alignment",
+      "enum": [
+        "start",
+        "center",
+        "end"
+      ]
+    },
+    "showIcon": {
+      "type": "boolean",
+      "default": false,
+      "description": "Show optional icon"
+    },
+    "icon": {
+      "type": "string",
+      "default": "",
+      "description": "Icon glyph",
+      "maxLength": 32
+    },
+    "iconFontFamily": {
+      "type": "string",
+      "default": null,
+      "description": "Icon font",
+      "maxLength": 128
+    },
+    "iconSize": {
+      "type": "integer",
+      "default": null,
+      "description": "Icon size",
+      "min": 1,
+      "max": 96
+    },
+    "iconRole": {
+      "type": "string",
+      "default": null,
+      "description": "Icon theme role",
+      "enum": [
+        "primary",
+        "onPrimary",
+        "secondary",
+        "onSecondary",
+        "tertiary",
+        "onTertiary",
+        "error",
+        "onError",
+        "background",
+        "onBackground",
+        "surface",
+        "onSurface",
+        "surfaceVariant",
+        "onSurfaceVariant",
+        "surfaceContainer",
+        "outline"
+      ]
+    }
+  }
+}

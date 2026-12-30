@@ -36,7 +36,7 @@ NOTIFICATION_BASELINE_CPU=""
 NOTIFICATION_HEALTH_SERIES="all"
 VERBOSE=0
 SECTIONS=""
-ALL_SECTIONS="1 2 3 4 5 6 6b 7 7c 10 11 12 13 14 16 17 18 19 20"
+ALL_SECTIONS="1 2 3 4 5 6 6b 7 7c 10 11 12 13 14 16 17 18 19 20 21"
 PRISM_CYCLES=0
 MODFIX=$FIXTURES/modules
 while [ $# -gt 0 ]; do
@@ -99,7 +99,7 @@ done
 
 # --section LIST: run only these sections (comma separated ids, as in --list).
 for id in ${SECTIONS//,/ }; do
-	case " $ALL_SECTIONS 8 15 15c 15b 9 18c 20h " in
+	case " $ALL_SECTIONS 8 15 15c 15b 9 18c 20h 21r 21v " in
 	*" $id "*) ;;
 	*)
 		echo "unknown section: $id (see --list)"
@@ -119,7 +119,7 @@ for bin in "$LUMEN" "$ROOT/scripts/bin/config" "$ROOT/scripts/bin/palette"; do
 		exit 1
 	fi
 done
-if [ "$SECTIONS" != "20" ] && [ "$SECTIONS" != "20h" ] && pgrep -f "qs -p $ROOT" >/dev/null; then
+if [ "$SECTIONS" != "20" ] && [ "$SECTIONS" != "20h" ] && [ "$SECTIONS" != "21" ] && [ "$SECTIONS" != "21r" ] && [ "$SECTIONS" != "21v" ] && pgrep -f "qs -p $ROOT" >/dev/null; then
 	echo "a Lumen shell is already running; stop it before running the smoke test"
 	exit 1
 fi
@@ -135,7 +135,7 @@ FAILED_AT_START=0
 # The shell's log of a section that had a failed check is kept here (the rest is thrown away), and
 # the metrics of this run are kept next to it to be compared with the next run.
 STATE=${XDG_STATE_HOME:-$HOME/.local/state}/lumen-smoke
-if [ "$SECTIONS" = "20" ] || [ "$SECTIONS" = "20h" ]; then
+if [ "$SECTIONS" = "20" ] || [ "$SECTIONS" = "20h" ] || [ "$SECTIONS" = "21" ] || [ "$SECTIONS" = "21r" ] || [ "$SECTIONS" = "21v" ]; then
 	STATE=$TMP/smoke-state
 fi
 LOGDIR=$STATE/logs
@@ -434,7 +434,7 @@ if start_shell LUMEN_USER_MODULES_DIR="$UM2"; then
 	wait_log 'probe run state' 4 || true
 	wait_log 'denied done' 4 || true
 	for pattern in \
-		'probe id api-probe apiVersion 1.4' \
+		'probe id api-probe apiVersion 1.5' \
 		'probe theme background #' \
 		'probe style spacing.md 12' \
 		'probe settings.greeting hi' \
@@ -556,7 +556,7 @@ if start_shell LUMEN_USER_MODULES_DIR="$UM5"; then
 
 	check "bad JSON is reported with a dir: id" grep -q 'module:dir:err-bad-json","msg":"invalid: .*JSON' "$TMP/shell.log"
 	check "missing main file is reported with the module id" grep -q 'module:err-missing-main","msg":"invalid: main' "$TMP/shell.log"
-	check "newer interface is reported with both versions" grep -q 'module:err-newer-minor","msg":"invalid: api: requires interface 1.9, Lumen provides 1.4' "$TMP/shell.log"
+	check "newer interface is reported with both versions" grep -q 'module:err-newer-minor","msg":"invalid: api: requires interface 1.9, Lumen provides 1.5' "$TMP/shell.log"
 	check "duplicate id is reported with both directories" bash -c "grep 'invalid: id: duplicate' '$TMP/shell.log' | grep -q 'dup-a' "
 	check "odd directory name is shown as dir:bad_name_" grep -q 'module:dir:bad_name_' "$TMP/shell.log"
 	check "QML syntax error is reported with the module id" grep -q 'module:qml-syntax-error","msg":"failed: ' "$TMP/shell.log"
@@ -678,6 +678,7 @@ section_10() {
 echo "10. the bar"
 UMB="$TMP/user-modules-bar"
 mkdir -p "$UMB"
+cp -r "$ROOT/examples/hello-bar-item" "$UMB/"
 STUBS="$TMP/stubs"
 mkdir -p "$STUBS"
 printf '#!/bin/sh\necho "$@" >>"%s/notify.log"\n' "$TMP" >"$STUBS/notify-send"
@@ -707,6 +708,20 @@ if start_shell LUMEN_USER_MODULES_DIR="$UMB" PATH="$STUBS:$PATH"; then
 	sleep 1
 	[ "$(wc -l <"$TMP/notify.log" 2>/dev/null || echo 0)" -eq 1 ] && ok "exactly one notification was sent for the change" || bad "exactly one notification was sent (got $(wc -l <"$TMP/notify.log" 2>/dev/null))"
 	[ "$(count_log 'created item bar-clock/clock')" -ge "$CLOCKS_BEFORE" ] && ok "a list edit does not recreate an item that stayed in its place" || bad "a list edit recreated the clock"
+
+	# Optional items are host-managed settings, including contributions from user modules.
+	OPTIONAL_SCREEN=$(bar_first_output)
+	OPTIONAL_TEXT="WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW"
+	apply_config "{\"log\":{\"level\":\"debug\"},\"modules\":{\"bar\":{\"screens\":[\"$OPTIONAL_SCREEN\"],\"left\":[\"hello-bar-item\"],\"center\":[\"bar-clock\"],\"right\":[],\"placeGap\":256},\"hello-bar-item\":{\"enabled\":true,\"text\":\"$OPTIONAL_TEXT\",\"fontSize\":96}}}"
+	wait_log 'created item hello-bar-item/greeting' 5 || true
+	check "bar contributors default to required" grep -q 'optional: false (boolean, default false)' < <("$LUMEN" modules show hello-bar-item 2>&1)
+	apply_config "{\"log\":{\"level\":\"debug\"},\"modules\":{\"bar\":{\"screens\":[\"$OPTIONAL_SCREEN\"],\"left\":[\"hello-bar-item\"],\"center\":[\"bar-clock\"],\"right\":[],\"placeGap\":256},\"hello-bar-item\":{\"enabled\":true,\"optional\":true,\"text\":\"$OPTIONAL_TEXT\",\"fontSize\":96}}}"
+	wait_log 'bar on .*: no room for hello-bar-item' 5 && ok "optional item is hidden live" || bad "optional item is hidden live"
+	sleep 1
+	check "optional overflow is reported by the bar" grep -q 'Dropped items (screen .*): hello-bar-item' < <("$LUMEN" modules show bar 2>&1)
+	[ "$(grep -c 'hello-bar-item is hidden on .* because there is not enough space' "$TMP/notify.log")" -eq 1 ] && ok "one notification names the newly hidden module" || bad "one notification names the newly hidden module"
+	apply_config "{\"log\":{\"level\":\"debug\"},\"modules\":{\"bar\":{\"screens\":[\"$OPTIONAL_SCREEN\"],\"left\":[\"hello-bar-item\"],\"center\":[\"bar-clock\"],\"right\":[]},\"hello-bar-item\":{\"enabled\":true,\"optional\":true,\"text\":\"Hi\"}}}"
+	wait_log 'all items fit again' 5 && ok "optional item returns when its width shrinks" || bad "optional item returns when its width shrinks"
 
 	# A value that is not a list: the whole key falls back.
 	printf '{"log":{"level":"debug"},"modules":{"bar":{"right":"bar-sound"}}}\n' >"$LUMEN_CONFIG_FILE"
@@ -1044,6 +1059,9 @@ if start_shell LUMEN_USER_MODULES_DIR="$UMS"; then
 			barcfg "\"style\":\"$style\",\"edge\":\"$edge\""
 			want=$(expect_surfaces "$style" "$edge" 8 16)
 			if wait_surfaces "$O1" "$want" 6; then ok "$style on the $edge edge: the surfaces are right"; else bad "$style on the $edge edge: surfaces (got: $(bar_surfaces "$O1"), want: $want)"; fi
+			if [ "$style" = frame ]; then
+				if niri msg --json layers | python3 -c 'import json, sys; surfaces = [s for s in json.load(sys.stdin) if s["output"] == sys.argv[1]]; assert any(s["namespace"] == "lumen-bar" and s["layer"] == "Top" for s in surfaces); assert sum(s["namespace"].startswith("lumen-bar-border-") and s["layer"] == "Bottom" for s in surfaces) == 3; assert sum(s["namespace"].startswith("lumen-bar-corner-") and s["layer"] == "Top" for s in surfaces) == 4' "$O1"; then ok "frame on $edge: bar is above the border and inner corners remain above windows"; else bad "frame on $edge: layer ordering"; fi
+			fi
 			[ "$(bar_keyboard_taken "$O1")" -eq 0 ] && ok "$style on the $edge edge: no bar surface takes the keyboard" || bad "$style on the $edge edge: a bar surface takes the keyboard"
 		done
 	done
@@ -1731,7 +1749,7 @@ search_missing_helper
 # The sections run in this order (the ids of --list); the resource checks below follow.
 for id in $ALL_SECTIONS; do
 	# Section 20 runs independently on a private session bus below.
-	if [ "$id" != "20" ] && section_selected "$id"; then "section_$id"; fi
+	if [ "$id" != "20" ] && [ "$id" != "21" ] && section_selected "$id"; then "section_$id"; fi
 done
 
 # ---- 8. Module load/unload memory check ----
@@ -2445,6 +2463,34 @@ if [ -n "$NOTIFICATION_BASELINE_CPU" ] && section_selected 20h; then
 	fi
 elif [ "$SECTIONS" = "20h" ]; then
 	bad "notification resource acceptance requires --notification-baseline-cpu"
+fi
+
+# ---- 21. System monitoring shared collection and recovery ----
+if section_selected 21; then
+	echo "21. System monitoring modules and shared demand"
+	if dbus-run-session -- python3 "$ROOT/scripts/tests/monitoring_smoke.py" "$ROOT"; then
+		ok "monitoring shared demand, permission, and recovery"
+	else
+		bad "monitoring shared demand, permission, and recovery"
+	fi
+fi
+
+if [ "$SECTIONS" = "21r" ]; then
+	echo "21r. System monitoring resource acceptance"
+	if dbus-run-session -- python3 "$ROOT/scripts/tests/monitoring_smoke.py" "$ROOT" resource; then
+		ok "monitoring five-minute CPU acceptance"
+	else
+		bad "monitoring five-minute CPU acceptance"
+	fi
+fi
+
+if [ "$SECTIONS" = "21v" ]; then
+	echo "21v. System monitoring appearance and lifetime acceptance"
+	if dbus-run-session -- python3 "$ROOT/scripts/tests/monitoring_smoke.py" "$ROOT" extended; then
+		ok "monitoring appearance and lifetime acceptance"
+	else
+		bad "monitoring appearance and lifetime acceptance"
+	fi
 fi
 
 stop_shell

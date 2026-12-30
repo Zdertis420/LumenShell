@@ -136,6 +136,50 @@ TestCase {
         compare(fit([100], [], [100], 1000, 10).centerX, 0);
     }
 
+    function test_optionalItemCanBeDroppedBeforeRequiredItems() {
+        const opts = {itemGap: 10, placeGap: 10, optional: {left: [false, true, false]}};
+        var r = fitOpts([350, 60, 60], [100], [100], 1000, opts);
+        compare(r.centerX, 450);
+        compare(names(r.dropped), "left:1");
+        compare(r.left, 3);
+        compare(r.lengths.left, [350, 0, 60]);
+        compare(r.right, 1);
+        r = fitOpts([300, 60, 60], [100], [100], 1000, opts);
+        compare(r.centerX, 450);
+        compare(r.dropped.length, 0);
+    }
+
+    function test_optionalRightItemDoesNotDisplaceCenter() {
+        const opts = {itemGap: 10, placeGap: 10, optional: {right: [true, false]}};
+        var r = fitOpts([100], [100], [60, 400], 1000, opts);
+        compare(r.centerX, 450);
+        compare(names(r.dropped), "right:0");
+        compare(r.lengths.right, [0, 400]);
+    }
+
+    function test_optionalItemsWithNoCenterAndOrdinaryOverflow() {
+        const opts = {itemGap: 10, placeGap: 10, optional: {left: [true, false]}};
+        var r = fitOpts([100, 100], [], [100], 230, opts);
+        compare(names(r.dropped), "left:0");
+        compare(r.left, 2);
+        compare(r.right, 1);
+    }
+
+    function test_optionalItemsDoNotHideUnrelatedSideForDisplacement() {
+        const opts = {itemGap: 10, placeGap: 10, optional: {right: [true]}};
+        var r = fitOpts([500], [100], [100], 1000, opts);
+        compare(r.dropped.length, 0);
+        verify(r.centerX > 450);
+    }
+
+    function test_optionalOverflowPrioritizesCollidingSide() {
+        const opts = {itemGap: 10, placeGap: 10, optional: {left: [true], right: [true]}};
+        var r = fitOpts([800], [100], [400], 1000, opts);
+        compare(r.centerX, 450);
+        compare(names(r.dropped), "left:0");
+        compare(r.lengths.right, [400]);
+    }
+
     // ---- specs/004-bar-customization-styles: two gaps, place padding, any axis ----
     function fitOpts(left, center, right, available, opts) {
         return Layout.fit({
